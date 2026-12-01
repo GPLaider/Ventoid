@@ -6,7 +6,11 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.LocaleList
+import android.text.format.Formatter
+import android.view.View
 import android.widget.Button
+import android.widget.EditText
+import android.widget.ListView
 import android.widget.Spinner
 import android.widget.TextView
 import android.view.accessibility.AccessibilityNodeInfo
@@ -14,6 +18,10 @@ import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ventoid.app.install.InstallStage
+import com.ventoid.app.inspect.BootableImage
+import com.ventoid.app.inspect.DataPartitionInfo
+import com.ventoid.app.inspect.DriveReport
+import com.ventoid.app.inspect.PartitionStyle
 import com.ventoid.app.operation.StatusText
 import com.ventoid.app.operation.UsbAction
 import com.ventoid.app.operation.UsbOperationStore
@@ -106,6 +114,64 @@ class UsbWorkflowTest {
                 assertTrue(help.contains("ISO 파일 복사"))
                 assertTrue(help.contains("ENROLL_THIS_KEY_IN_MOKMANAGER.cer"))
                 assertTrue(activity.findViewById<Button>(R.id.button_help).performClick())
+            }
+        }
+    }
+
+    @Test
+    fun imageBrowserSearchesAllScannedPathsAndShowsSizesAndLimits() {
+        val rootImage = BootableImage("/ubuntu.iso", 1_500_000_000L)
+        val nestedImage = BootableImage("/Rescue/ubuntu.iso", 4_000_000_000L)
+        val images = (1..103).map { BootableImage("/Archive/image$it.iso", 1234) } +
+            listOf(rootImage, nestedImage)
+        val report = DriveReport(
+            capacityBytes = 64L * 1024 * 1024 * 1024,
+            blockSize = 512,
+            partitionStyle = PartitionStyle.GPT,
+            ventoyDetected = true,
+            ventoyLayout = null,
+            ventoyVersion = "1.1.18",
+            bundledVersion = "1.1.18",
+            updateAvailable = false,
+            gptRecommended = false,
+            notes = emptyList(),
+            dataPartition = DataPartitionInfo(
+                totalBytes = 63L * 1024 * 1024 * 1024,
+                freeBytes = 32L * 1024 * 1024 * 1024,
+                fileCount = images.size,
+                bootableImages = images,
+                scanLimited = true,
+            ),
+        )
+
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var dialog: AlertDialog
+            lateinit var sizeText: String
+            scenario.onActivity { activity ->
+                val browse = activity.findViewById<Button>(R.id.button_browse_images)
+                assertEquals(View.GONE, browse.visibility)
+                MainActivity::class.java.getDeclaredMethod("renderInspectReport", DriveReport::class.java)
+                    .apply { isAccessible = true }.invoke(activity, report)
+                assertEquals(View.VISIBLE, browse.visibility)
+                val summary = activity.findViewById<TextView>(R.id.text_inspect_result).text.toString()
+                assertTrue(summary.contains(activity.imageScanLimitText()))
+                assertTrue(summary.contains(activity.getString(R.string.inspect_images_preview_count, 5, images.size)))
+                assertTrue(browse.performClick())
+                dialog = MainActivity::class.java.getDeclaredField("imageBrowserDialog")
+                    .apply { isAccessible = true }.get(activity) as AlertDialog
+                assertEquals(images.size, dialog.findViewById<ListView>(R.id.image_list).count)
+                assertEquals(View.VISIBLE, dialog.findViewById<TextView>(R.id.image_scan_notice).visibility)
+                dialog.findViewById<EditText>(R.id.image_search).setText(" UBUNTU.ISO ")
+                assertEquals(2, dialog.findViewById<ListView>(R.id.image_list).count)
+                dialog.findViewById<EditText>(R.id.image_search).setText("rescue/")
+                assertEquals(1, dialog.findViewById<ListView>(R.id.image_list).count)
+                sizeText = Formatter.formatShortFileSize(activity, nestedImage.sizeBytes)
+            }
+            assertNotNull(waitForText(nestedImage.path))
+            assertNotNull(waitForText(sizeText))
+            scenario.onActivity {
+                dialog.findViewById<EditText>(R.id.image_search).setText("missing.iso")
+                assertEquals(View.VISIBLE, dialog.findViewById<TextView>(R.id.image_no_results).visibility)
             }
         }
     }

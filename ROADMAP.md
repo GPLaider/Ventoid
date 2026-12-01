@@ -57,7 +57,6 @@ target; they establish UI/state retention rather than physical OTG behavior.
 
 | Priority | Feature | Acceptance target |
 | --- | --- | --- |
-| P1 | Richer ISO browser | Show path and size, search and sort, and clearly report scan/list limits. |
 | P2 | Optional full readback and ISO checksums | Verify the actual written regions and compare a streamed ISO SHA-256 against a supplied reference; handle cancellation and progress. |
 | P2 | Boot-region backup and recovery | Save the relevant boot regions before updating and restore only after matching the drive identity and partition layout. |
 | P2 | In-app ISO copying | Start with USB volumes exposed through Android's document provider; check space, handle interrupted copies, and verify completion. |

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:focusableInTouchMode="true"
+    android:orientation="vertical"
+    android:paddingStart="@dimen/ventoid_space_screen"
+    android:paddingTop="@dimen/ventoid_space_small"
+    android:paddingEnd="@dimen/ventoid_space_screen">
+
+    <EditText
+        android:id="@+id/image_search"
+        style="@style/VentoidText.Body"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="@string/inspect_images_search_hint"
+        android:imeOptions="actionDone"
+        android:importantForAutofill="no"
+        android:inputType="textNoSuggestions"
+        android:minHeight="@dimen/ventoid_control_height"
+        android:singleLine="true" />
+
+    <TextView
+        android:id="@+id/image_result_count"
+        style="@style/VentoidText.Supporting"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/ventoid_space_small"
+        android:accessibilityLiveRegion="polite" />
+
+    <TextView
+        android:id="@+id/image_scan_notice"
+        style="@style/VentoidText.Supporting"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/ventoid_space_compact"
+        android:textColor="@color/ventoid_warning"
+        android:visibility="gone" />
+
+    <ListView
+        android:id="@+id/image_list"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/ventoid_space_small" />
+
+    <TextView
+        android:id="@+id/image_no_results"
+        style="@style/VentoidText.BodyCompact"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:minHeight="@dimen/ventoid_control_height"
+        android:text="@string/inspect_images_no_results"
+        android:visibility="gone" />
+</LinearLayout>

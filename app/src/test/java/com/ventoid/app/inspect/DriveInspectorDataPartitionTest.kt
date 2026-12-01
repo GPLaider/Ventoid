@@ -32,8 +32,8 @@ class DriveInspectorDataPartitionTest {
         assertEquals(layout.part1SectorCount * VentoyConstants.SECTOR_SIZE, info!!.totalBytes)
         assertEquals(0, info.fileCount)
         assertEquals(0, info.bootableCount)
-        assertTrue(info.bootableNames.isEmpty())
-        assertFalse(info.truncated)
+        assertTrue(info.bootableImages.isEmpty())
+        assertFalse(info.scanLimited)
         // Bitmap, upcase table and root directory occupy a few clusters.
         assertTrue(info.freeBytes > 0)
         assertTrue(info.freeBytes < info.totalBytes)
@@ -79,9 +79,9 @@ class DriveInspectorDataPartitionTest {
         val notes = entrySet("notes.txt", isDirectory = false, firstCluster = 0, sizeBytes = 128)
         System.arraycopy(notes, 0, driver.backingBuffer, slot, notes.size)
 
-        // Inside ISOs: one more bootable image.
-        val vhdx = entrySet("win11.vhdx", isDirectory = false, firstCluster = 0, sizeBytes = 4_000_000_000L)
-        System.arraycopy(vhdx, 0, driver.backingBuffer, clusterOffset(directoryCluster).toInt(), vhdx.size)
+        // A second ubuntu.iso has the same name and a distinct path and size.
+        val nested = entrySet("ubuntu.iso", isDirectory = false, firstCluster = 0, sizeBytes = 4_000_000_000L)
+        System.arraycopy(nested, 0, driver.backingBuffer, clusterOffset(directoryCluster).toInt(), nested.size)
 
         val report = DriveInspector(driver).inspect(bundledImage)
         val info = report.dataPartition
@@ -89,10 +89,20 @@ class DriveInspectorDataPartitionTest {
         assertNotNull(info)
         assertEquals(3, info!!.fileCount)
         assertEquals(2, info.bootableCount)
-        assertEquals(listOf("ubuntu.iso", "win11.vhdx"), info.bootableNames)
-        assertFalse(info.truncated)
+        assertEquals(listOf(
+            BootableImage("/ubuntu.iso", 1_500_000_000L),
+            BootableImage("/ISOs/ubuntu.iso", 4_000_000_000L),
+        ), info.bootableImages)
+        assertFalse(info.scanLimited)
         val clusterBytes = spc.toLong() * VentoyConstants.SECTOR_SIZE
         assertEquals(baseline.freeBytes - clusterBytes, info.freeBytes)
+
+        val volume = ExFatVolume.open(BlockDeviceSectorSource(driver, layout.part1StartSector))!!
+        assertFalse(volume.listEntries(maxEntries = 4).limited)
+        assertTrue(volume.listEntries(maxEntries = 3).limited)
+        val shallow = volume.listEntries(maxDepth = 0)
+        assertTrue(shallow.limited)
+        assertEquals(listOf("/ubuntu.iso", "/ISOs", "/notes.txt"), shallow.entries.map { it.path })
     }
 
     @Test
@@ -106,7 +116,7 @@ class DriveInspectorDataPartitionTest {
     }
 
     @Test
-    fun `zero byte bootable images are flagged as unbootable`() {
+    fun `reports logical size while flagging images without written data`() {
         val driver = installToMemoryDisk()
         val layout = VentoyInstaller(driver).calculateLayout(DISK_SECTORS, useGpt = false)
         val spc = ExFatFormatter.sectorsPerCluster(layout.part1SectorCount)
@@ -120,20 +130,24 @@ class DriveInspectorDataPartitionTest {
         val broken = entrySet("broken.iso", isDirectory = false, firstCluster = 0, sizeBytes = 0)
         System.arraycopy(broken, 0, driver.backingBuffer, slot, broken.size)
         slot += broken.size
+        val unwritten = entrySet("unwritten.iso", isDirectory = false, firstCluster = 20, sizeBytes = 10_000, validDataBytes = 0)
+        System.arraycopy(unwritten, 0, driver.backingBuffer, slot, unwritten.size)
+        slot += unwritten.size
         val good = entrySet("good.iso", isDirectory = false, firstCluster = 0, sizeBytes = 700_000_000L)
         System.arraycopy(good, 0, driver.backingBuffer, slot, good.size)
 
         val info = DriveInspector(driver).inspect(bundledImage).dataPartition
 
         assertNotNull(info)
-        assertEquals(2, info!!.fileCount)
-        assertEquals(2, info.bootableCount)
-        assertEquals(1, info.zeroByteBootableCount)
-        assertEquals(listOf("broken.iso"), info.zeroByteBootableNames)
+        assertEquals(3, info!!.fileCount)
+        assertEquals(3, info.bootableCount)
+        assertEquals(2, info.emptyImageCount)
+        assertEquals(listOf("broken.iso", "unwritten.iso"), info.emptyImageNames)
+        assertEquals(listOf(0L, 10_000L, 700_000_000L), info.bootableImages.map { it.sizeBytes })
     }
 
     @Test
-    fun `bootable list keeps more names than the inline preview shows`() {
+    fun `bootable list retains images past the previous listing limit`() {
         val driver = installToMemoryDisk()
         val layout = VentoyInstaller(driver).calculateLayout(DISK_SECTORS, useGpt = false)
         val spc = ExFatFormatter.sectorsPerCluster(layout.part1SectorCount)
@@ -143,7 +157,7 @@ class DriveInspectorDataPartitionTest {
             (volumeLayout.clusterHeapOffsetSectors +
                 (volumeLayout.rootDirFirstCluster - 2L) * spc) * VentoyConstants.SECTOR_SIZE
 
-        val names = (1..7).map { "distro$it.iso" }
+        val names = (1..105).map { "distro$it.iso" }
         var slot = firstFreeEntryOffset(driver.backingBuffer, rootOffset)
         for (name in names) {
             val entry = entrySet(name, isDirectory = false, firstCluster = 0, sizeBytes = 1_000_000L)
@@ -154,8 +168,9 @@ class DriveInspectorDataPartitionTest {
         val info = DriveInspector(driver).inspect(bundledImage).dataPartition
 
         assertNotNull(info)
-        assertEquals(7, info!!.bootableCount)
-        assertEquals(names, info.bootableNames)
+        assertEquals(names.size, info!!.bootableCount)
+        assertEquals(names.map { "/$it" }, info.bootableImages.map { it.path })
+        assertFalse(info.scanLimited)
     }
 
     private fun installToMemoryDisk(): MemoryBlockDeviceDriver {
@@ -184,6 +199,7 @@ class DriveInspectorDataPartitionTest {
         isDirectory: Boolean,
         firstCluster: Long,
         sizeBytes: Long,
+        validDataBytes: Long = sizeBytes,
     ): ByteArray {
         val nameEntries = (name.length + NAME_CHARS_PER_ENTRY - 1) / NAME_CHARS_PER_ENTRY
         val set = ByteArray(ENTRY_SIZE * (2 + nameEntries))
@@ -193,7 +209,7 @@ class DriveInspectorDataPartitionTest {
         val stream = ENTRY_SIZE
         set[stream] = ENTRY_STREAM
         set[stream + 3] = name.length.toByte()
-        writeLeLong(set, stream + 8, sizeBytes)
+        writeLeLong(set, stream + 8, validDataBytes)
         writeLeInt(set, stream + 20, firstCluster.toInt())
         writeLeLong(set, stream + 24, sizeBytes)
         for (entry in 0 until nameEntries) {

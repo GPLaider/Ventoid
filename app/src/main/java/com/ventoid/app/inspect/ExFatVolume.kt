@@ -4,10 +4,15 @@ import java.io.IOException
 
 /** One file or subdirectory found while walking an exFAT volume. */
 internal data class ExFatEntry(
-    val name: String,
+    val path: String,
     val isDirectory: Boolean,
     val sizeBytes: Long,
-)
+    val validDataBytes: Long,
+) {
+    val name: String get() = path.substringAfterLast('/')
+}
+
+internal data class ExFatListing(val entries: List<ExFatEntry>, val limited: Boolean)
 
 /**
  * Minimal read-only exFAT parser used to list the ISO files on the Ventoy data
@@ -28,6 +33,7 @@ internal class ExFatVolume private constructor(
         var nameLength = 0
         var name = StringBuilder()
         var sizeBytes = 0L
+        var validDataBytes = 0L
         var firstCluster = 0L
         var noFatChain = false
     }
@@ -37,16 +43,22 @@ internal class ExFatVolume private constructor(
         val sizeBytes: Long,
     )
 
+    private class Scan(val maxEntries: Int, val maxDepth: Int) {
+        val entries = mutableListOf<ExFatEntry>()
+        var entryLimitReached = false
+        var depthLimitReached = false
+    }
+
     private val clusterSizeBytes = sectorsPerCluster.toLong() * SectorSource.SECTOR_SIZE
     private val fatCache = HashMap<Long, ByteArray>()
     private var bitmapRef: BitmapRef? = null
 
-    /** Lists all files and directories, descending into subdirectories. */
+    /** Walks directory entries and records whether a limit omitted part of the listing. */
     @Throws(IOException::class)
-    fun listEntries(maxEntries: Int = MAX_SCAN_ENTRIES, maxDepth: Int = MAX_SCAN_DEPTH): List<ExFatEntry> {
-        val out = mutableListOf<ExFatEntry>()
-        walkDirectory(rootDirCluster, 0L, contiguous = false, depth = 0, out, maxEntries, maxDepth)
-        return out
+    fun listEntries(maxEntries: Int = MAX_SCAN_ENTRIES, maxDepth: Int = MAX_SCAN_DEPTH): ExFatListing {
+        val scan = Scan(maxEntries, maxDepth)
+        walkDirectory(rootDirCluster, 0L, contiguous = false, depth = 0, parentPath = "", scan)
+        return ExFatListing(scan.entries, scan.entryLimitReached || scan.depthLimitReached)
     }
 
     /** Free space derived from the allocation bitmap, or null when unreadable. */
@@ -73,15 +85,17 @@ internal class ExFatVolume private constructor(
         sizeBytes: Long,
         contiguous: Boolean,
         depth: Int,
-        out: MutableList<ExFatEntry>,
-        maxEntries: Int,
-        maxDepth: Int,
+        parentPath: String,
+        scan: Scan,
     ) {
-        if (depth > maxDepth || out.size >= maxEntries) return
+        if (depth > scan.maxDepth) {
+            scan.depthLimitReached = true
+            return
+        }
         val bytes = readClusterBytes(firstCluster, sizeBytes, contiguous)
         var offset = 0
         var pending: PendingFile? = null
-        while (offset + ENTRY_SIZE <= bytes.size && out.size < maxEntries) {
+        while (offset + ENTRY_SIZE <= bytes.size && !scan.entryLimitReached) {
             val type = bytes[offset].toInt() and 0xFF
             if (type == 0x00) break
             if (type and 0x80 == 0) {
@@ -99,8 +113,9 @@ internal class ExFatVolume private constructor(
                     val current = pending
                     if (current != null) {
                         current.nameLength = bytes[offset + 3].toInt() and 0xFF
-                        current.sizeBytes = leLong(bytes, offset + 8)
+                        current.validDataBytes = leLong(bytes, offset + 8)
                         current.firstCluster = leUint(bytes, offset + 20)
+                        current.sizeBytes = leLong(bytes, offset + 24)
                         current.noFatChain = (bytes[offset + 1].toInt() and 0x02) != 0
                         current.remainingSecondaries--
                     }
@@ -128,21 +143,25 @@ internal class ExFatVolume private constructor(
             }
             val current = pending
             if (current != null && current.remainingSecondaries <= 0) {
+                if (scan.entries.size >= scan.maxEntries) {
+                    scan.entryLimitReached = true
+                    return
+                }
                 val entry = ExFatEntry(
-                    name = current.name.toString(),
+                    path = "$parentPath/${current.name}",
                     isDirectory = current.isDirectory,
                     sizeBytes = current.sizeBytes,
+                    validDataBytes = current.validDataBytes,
                 )
-                out += entry
+                scan.entries += entry
                 if (entry.isDirectory && current.firstCluster >= 2) {
                     walkDirectory(
                         current.firstCluster,
                         current.sizeBytes,
                         current.noFatChain,
                         depth + 1,
-                        out,
-                        maxEntries,
-                        maxDepth,
+                        entry.path,
+                        scan,
                     )
                 }
                 pending = null
@@ -204,8 +223,8 @@ internal class ExFatVolume private constructor(
         private const val ENTRY_NAME = 0xC1
         private const val ENTRY_BITMAP = 0x81
         private const val EXFAT_EOC = 0xFFFFFFF8L
-        private const val MAX_SCAN_ENTRIES = 4096
-        private const val MAX_SCAN_DEPTH = 8
+        const val MAX_SCAN_ENTRIES = 4096
+        const val MAX_SCAN_DEPTH = 8
         private const val MAX_BITMAP_BYTES = 64L * 1024 * 1024
 
         @Throws(IOException::class)

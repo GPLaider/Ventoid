@@ -106,8 +106,8 @@ Successful and failed hardware combinations can be submitted with the [device co
   files and VTOYEFI payload while the data partition keeps every ISO
 - Repair a matching Ventoy version in place; block updates that would downgrade
   a newer installed version
-- List image names and free space on exFAT data partitions, including warnings
-  for zero-byte images; the expanded list shows up to 100 names
+- List images and free space on exFAT data partitions, including warnings for
+  images with no written data
 - Choose MBR or GPT Ventoy-compatible disk layouts
 - Write the Ventoy core image and EFI partition image
 - Format the data partition as exFAT for large ISO files
@@ -143,6 +143,9 @@ OTG workflows still need separate verification.
 The UI and operation-lifetime improvements above are included in
 [Ventoid 0.4.1](https://github.com/GPLaider/Ventoid/releases/tag/v0.4.1)
 (versionCode 17). F-Droid updates follow its separate review and build schedule.
+
+The source checkout adds a searchable exFAT image list. Open **Browse images**
+after inspecting a drive to see paths, sizes, and any scan limit notice.
 
 ## Install
 

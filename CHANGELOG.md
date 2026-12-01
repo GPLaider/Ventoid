@@ -7,6 +7,8 @@ signing identities.
 ## Unreleased
 
 - Add a Traditional Chinese (Taiwan) translation of the app interface.
+- Browse exFAT boot images by path and size, search by name or folder, and see
+  when scan limits leave the results incomplete.
 
 ## 0.4.1 — 2026-11-01
 

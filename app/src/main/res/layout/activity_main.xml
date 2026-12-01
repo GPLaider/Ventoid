@@ -378,6 +378,14 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/ventoid_space_compact"
                     android:text="@string/inspect_result_placeholder" />
+
+                <Button
+                    android:id="@+id/button_browse_images"
+                    style="@style/VentoidButton.Secondary"
+                    android:layout_width="match_parent"
+                    android:layout_marginTop="@dimen/ventoid_space_small"
+                    android:text="@string/inspect_browse_images"
+                    android:visibility="gone" />
             </LinearLayout>
 
             <LinearLayout
