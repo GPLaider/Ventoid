@@ -144,7 +144,7 @@ The UI and operation-lifetime improvements above are included in
 [Ventoid 0.4.1](https://github.com/GPLaider/Ventoid/releases/tag/v0.4.1)
 (versionCode 17). F-Droid updates follow its separate review and build schedule.
 
-The source checkout adds a searchable exFAT image list. Open **Browse images**
+The 0.4.2 source checkout adds a searchable exFAT image list. Open **Browse images**
 after inspecting a drive to see paths, sizes, and any scan limit notice.
 
 ## Install

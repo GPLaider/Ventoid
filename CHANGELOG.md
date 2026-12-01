@@ -4,11 +4,12 @@ Tagged releases and the entries below distinguish published behavior from change
 available only in a source checkout. GitHub and F-Droid builds use separate
 signing identities.
 
-## Unreleased
+## Unreleased — 0.4.2
 
 - Add a Traditional Chinese (Taiwan) translation of the app interface.
 - Browse exFAT boot images by path and size, search by name or folder, and see
   when scan limits leave the results incomplete.
+- Restore Gradle wrapper execution on Unix and verify the macOS AAPT2 dependency.
 
 ## 0.4.1 — 2026-11-01
 

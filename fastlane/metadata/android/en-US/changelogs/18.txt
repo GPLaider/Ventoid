@@ -1,0 +1,6 @@
+Ventoid 0.4.2 adds a searchable boot image list and Traditional Chinese (Taiwan).
+
+- See the path and size of each image found on exFAT drives.
+- Search by file name or folder path.
+- See when scan limits leave the list incomplete.
+- Continues to bundle Ventoy 1.1.18.

@@ -39,6 +39,7 @@ import org.junit.Test
 class UsbWorkflowTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val target = UsbTarget("test-only", "Test USB", "/test/usb")
+    private val diagnosticVersionLine = "Ventoid ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
 
     @Before
     fun useEnglishForDefaultAssertions() {
@@ -207,7 +208,7 @@ class UsbWorkflowTest {
                 VentoidFileLogger.log("diagnostic-share-test")
                 activity.findViewById<Button>(R.id.button_diagnostics).performClick()
             }
-            assertTrue(waitForText("Ventoid 0.4.1 (17)") != null)
+            assertTrue(waitForText(diagnosticVersionLine) != null)
             val share = waitForText("Share report") ?: error("No share action in preview")
             share.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             instrumentation.waitForIdleSync()
@@ -215,7 +216,9 @@ class UsbWorkflowTest {
             val report = File(context.cacheDir, "diagnostics/ventoid-diagnostics.txt")
             assertTrue(report.readText().contains("diagnostic-share-test"))
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.diagnostics", report)
-            assertTrue(context.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }.contains("Ventoid 0.4.1"))
+            assertTrue(context.contentResolver.openInputStream(uri)!!.bufferedReader().use {
+                it.readText().contains(diagnosticVersionLine)
+            })
             try {
                 FileProvider.getUriForFile(context, "${context.packageName}.diagnostics", File(context.cacheDir, "unrelated.txt"))
                 fail("Provider must not expose unrelated cache files")
@@ -228,7 +231,8 @@ class UsbWorkflowTest {
     @Test
     fun saveUsesTheDocumentChosenByTheUser() {
         val context = instrumentation.targetContext
-        val destination = File(context.cacheDir, "diagnostics/saved-report.txt").apply { parentFile!!.mkdirs() }
+        val directory = File(context.cacheDir, "diagnostics").apply { mkdirs() }
+        val destination = File.createTempFile("saved-report-", ".txt", directory)
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.diagnostics", destination)
         val monitor = instrumentation.addMonitor(
             IntentFilter(Intent.ACTION_CREATE_DOCUMENT).apply {
@@ -247,10 +251,11 @@ class UsbWorkflowTest {
                     instrumentation.waitForIdleSync()
                     Thread.sleep(25)
                 }
-                assertTrue(destination.readText().contains("Ventoid 0.4.1 (17)"))
+                assertTrue(destination.readText().contains(diagnosticVersionLine))
             }
         } finally {
             instrumentation.removeMonitor(monitor)
+            destination.delete()
         }
     }
 
