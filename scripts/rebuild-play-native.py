@@ -5,7 +5,7 @@ import argparse
 from pathlib import Path
 import re
 import subprocess
-from tempfile import TemporaryDirectory
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from zipfile import ZipFile
 
 
@@ -79,6 +79,12 @@ def rebuild_bundle(args):
         libusb = root / "libusb"
         clone(LIBAUMS, libaums)
         clone(LIBUSB, libusb)
+        # JNI array release takes an integer mode. Zero retains the old copy-back behavior.
+        usb_jni = libaums / "libusbcommunication/src/c/usb.c"
+        corrected, changes = re.subn(r"(Release(?:Long|Byte)ArrayElements\([^\n]+), NULL\);", r"\1, 0);", usb_jni.read_text())
+        if changes != 3:
+            raise ValueError("Unexpected libaums JNI source")
+        usb_jni.write_text(corrected)
         replacements = {}
         for abi in COMPILERS:
             for library in build_libraries(args.toolchain, libaums, libusb, root / abi, abi):
@@ -93,7 +99,8 @@ def rebuild_bundle(args):
             raise ValueError(f"Unexpected native library set: {bundled_libraries ^ replacements.keys()}")
 
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        staged = args.output.with_suffix(".tmp")
+        with NamedTemporaryFile(dir=args.output.parent, prefix="ventoid-play-", delete=False) as temporary:
+            staged = Path(temporary.name)
         try:
             with ZipFile(staged, "w") as updated:
                 for entry in original.infolist():
