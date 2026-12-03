@@ -1,0 +1,49 @@
+name: Google Play prerelease
+
+on:
+  push:
+    branches:
+      - play/ventoid-paid
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NDK_VERSION: '28.2.13676358'
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/setup-java@c1e323688fd81a25caa38c78aa6df2d33d3e20d9
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d
+      - name: Install Android SDK and NDK
+        run: sdkmanager --install 'platforms;android-36' "ndk;$NDK_VERSION"
+      - name: Build Android 16 bundle and run checks
+        run: bash gradlew -PventoidPlay=true :app:lintRelease :app:testDebugUnitTest :app:bundleRelease
+      - name: Rebuild native libraries and validate the unsigned bundle
+        run: |
+          mkdir -p play-prerelease
+          curl --fail --location --retry 2 -o "$RUNNER_TEMP/bundletool.jar" \
+            https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar
+          echo "378b5434cd1378bef6b2bc527b8c7f0ff2584b273830335bce54d6d0813c8584  $RUNNER_TEMP/bundletool.jar" | sha256sum -c -
+          python3 scripts/rebuild-play-native.py app/build/outputs/bundle/release/app-release.aab \
+            play-prerelease/Ventoid-Play-unsigned.aab \
+            --toolchain "$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          bundle=play-prerelease/Ventoid-Play-unsigned.aab
+          java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle="$bundle"
+          java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle="$bundle" \
+            --xpath='/manifest/uses-sdk/@android:targetSdkVersion' | grep -Ex '36'
+          java -jar "$RUNNER_TEMP/bundletool.jar" dump config --bundle="$bundle" | grep PAGE_ALIGNMENT_16K
+          cd play-prerelease
+          sha256sum Ventoid-Play-unsigned.aab > SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Ventoid-Play-unsigned
+          path: play-prerelease/
+          if-no-files-found: error

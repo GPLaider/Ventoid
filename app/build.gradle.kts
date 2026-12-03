@@ -18,14 +18,16 @@ val qemuImageUpdatedPath = providers.gradleProperty("ventoidQemuImageUpdated")
 val qemuImageUpdatedGptPath = providers.gradleProperty("ventoidQemuImageUpdatedGpt")
 val qemuPreviousAssetsPath = providers.gradleProperty("ventoidPreviousAssets")
 
+val playBuild = providers.gradleProperty("ventoidPlay").orNull == "true"
+
 android {
     namespace = "com.ventoid.app"
-    compileSdk = 35
+    compileSdk = if (playBuild) 36 else 35
 
     defaultConfig {
         applicationId = "com.ventoid.app"
         minSdk = 21
-        targetSdk = 35
+        targetSdk = if (playBuild) 36 else 35
         versionCode = 17
         versionName = "0.4.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
