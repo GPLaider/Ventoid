@@ -23,7 +23,8 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d
       - name: Install Android SDK and NDK
-        run: "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-36' "ndk;$NDK_VERSION"
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-36' "ndk;$NDK_VERSION"
       - name: Build Android 16 bundle and run checks
         run: bash gradlew -PventoidPlay=true :app:lintRelease :app:testDebugUnitTest :app:bundleRelease
       - name: Rebuild native libraries and validate the unsigned bundle
