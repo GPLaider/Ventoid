@@ -6,7 +6,11 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.LocaleList
+import android.text.format.Formatter
+import android.view.View
 import android.widget.Button
+import android.widget.EditText
+import android.widget.ListView
 import android.widget.Spinner
 import android.widget.TextView
 import android.view.accessibility.AccessibilityNodeInfo
@@ -14,6 +18,10 @@ import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ventoid.app.install.InstallStage
+import com.ventoid.app.inspect.BootableImage
+import com.ventoid.app.inspect.DataPartitionInfo
+import com.ventoid.app.inspect.DriveReport
+import com.ventoid.app.inspect.PartitionStyle
 import com.ventoid.app.operation.StatusText
 import com.ventoid.app.operation.UsbAction
 import com.ventoid.app.operation.UsbOperationStore
@@ -31,6 +39,7 @@ import org.junit.Test
 class UsbWorkflowTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val target = UsbTarget("test-only", "Test USB", "/test/usb")
+    private val diagnosticVersionLine = "Ventoid ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
 
     @Before
     fun useEnglishForDefaultAssertions() {
@@ -111,6 +120,64 @@ class UsbWorkflowTest {
     }
 
     @Test
+    fun imageBrowserSearchesAllScannedPathsAndShowsSizesAndLimits() {
+        val rootImage = BootableImage("/ubuntu.iso", 1_500_000_000L)
+        val nestedImage = BootableImage("/Rescue/ubuntu.iso", 4_000_000_000L)
+        val images = (1..103).map { BootableImage("/Archive/image$it.iso", 1234) } +
+            listOf(rootImage, nestedImage)
+        val report = DriveReport(
+            capacityBytes = 64L * 1024 * 1024 * 1024,
+            blockSize = 512,
+            partitionStyle = PartitionStyle.GPT,
+            ventoyDetected = true,
+            ventoyLayout = null,
+            ventoyVersion = "1.1.19",
+            bundledVersion = "1.1.19",
+            updateAvailable = false,
+            gptRecommended = false,
+            notes = emptyList(),
+            dataPartition = DataPartitionInfo(
+                totalBytes = 63L * 1024 * 1024 * 1024,
+                freeBytes = 32L * 1024 * 1024 * 1024,
+                fileCount = images.size,
+                bootableImages = images,
+                scanLimited = true,
+            ),
+        )
+
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var dialog: AlertDialog
+            lateinit var sizeText: String
+            scenario.onActivity { activity ->
+                val browse = activity.findViewById<Button>(R.id.button_browse_images)
+                assertEquals(View.GONE, browse.visibility)
+                MainActivity::class.java.getDeclaredMethod("renderInspectReport", DriveReport::class.java)
+                    .apply { isAccessible = true }.invoke(activity, report)
+                assertEquals(View.VISIBLE, browse.visibility)
+                val summary = activity.findViewById<TextView>(R.id.text_inspect_result).text.toString()
+                assertTrue(summary.contains(activity.imageScanLimitText()))
+                assertTrue(summary.contains(activity.getString(R.string.inspect_images_preview_count, 5, images.size)))
+                assertTrue(browse.performClick())
+                dialog = MainActivity::class.java.getDeclaredField("imageBrowserDialog")
+                    .apply { isAccessible = true }.get(activity) as AlertDialog
+                assertEquals(images.size, dialog.findViewById<ListView>(R.id.image_list).count)
+                assertEquals(View.VISIBLE, dialog.findViewById<TextView>(R.id.image_scan_notice).visibility)
+                dialog.findViewById<EditText>(R.id.image_search).setText(" UBUNTU.ISO ")
+                assertEquals(2, dialog.findViewById<ListView>(R.id.image_list).count)
+                dialog.findViewById<EditText>(R.id.image_search).setText("rescue/")
+                assertEquals(1, dialog.findViewById<ListView>(R.id.image_list).count)
+                sizeText = Formatter.formatShortFileSize(activity, nestedImage.sizeBytes)
+            }
+            assertNotNull(waitForText(nestedImage.path))
+            assertNotNull(waitForText(sizeText))
+            scenario.onActivity {
+                dialog.findViewById<EditText>(R.id.image_search).setText("missing.iso")
+                assertEquals(View.VISIBLE, dialog.findViewById<TextView>(R.id.image_no_results).visibility)
+            }
+        }
+    }
+
+    @Test
     fun missingDriveFailsWithoutLeavingAReplayableServiceRequest() {
         val id = UsbOperationStore.reserve(UsbRequest(UsbAction.UPDATE, target))!!
         UsbOperationStore.authorize(id)
@@ -141,7 +208,7 @@ class UsbWorkflowTest {
                 VentoidFileLogger.log("diagnostic-share-test")
                 activity.findViewById<Button>(R.id.button_diagnostics).performClick()
             }
-            assertTrue(waitForText("Ventoid 0.4.1 (17)") != null)
+            assertTrue(waitForText(diagnosticVersionLine) != null)
             val share = waitForText("Share report") ?: error("No share action in preview")
             share.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             instrumentation.waitForIdleSync()
@@ -149,7 +216,9 @@ class UsbWorkflowTest {
             val report = File(context.cacheDir, "diagnostics/ventoid-diagnostics.txt")
             assertTrue(report.readText().contains("diagnostic-share-test"))
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.diagnostics", report)
-            assertTrue(context.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }.contains("Ventoid 0.4.1"))
+            assertTrue(context.contentResolver.openInputStream(uri)!!.bufferedReader().use {
+                it.readText().contains(diagnosticVersionLine)
+            })
             try {
                 FileProvider.getUriForFile(context, "${context.packageName}.diagnostics", File(context.cacheDir, "unrelated.txt"))
                 fail("Provider must not expose unrelated cache files")
@@ -162,7 +231,8 @@ class UsbWorkflowTest {
     @Test
     fun saveUsesTheDocumentChosenByTheUser() {
         val context = instrumentation.targetContext
-        val destination = File(context.cacheDir, "diagnostics/saved-report.txt").apply { parentFile!!.mkdirs() }
+        val directory = File(context.cacheDir, "diagnostics").apply { mkdirs() }
+        val destination = File.createTempFile("saved-report-", ".txt", directory)
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.diagnostics", destination)
         val monitor = instrumentation.addMonitor(
             IntentFilter(Intent.ACTION_CREATE_DOCUMENT).apply {
@@ -181,10 +251,11 @@ class UsbWorkflowTest {
                     instrumentation.waitForIdleSync()
                     Thread.sleep(25)
                 }
-                assertTrue(destination.readText().contains("Ventoid 0.4.1 (17)"))
+                assertTrue(destination.readText().contains(diagnosticVersionLine))
             }
         } finally {
             instrumentation.removeMonitor(monitor)
+            destination.delete()
         }
     }
 

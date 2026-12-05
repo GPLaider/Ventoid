@@ -324,6 +324,7 @@ $provenance = $provenance -replace 'Upstream version: `[^`]+`', ('Upstream versi
 $provenance = $provenance -replace 'Upstream tag commit: `[0-9a-f]{40}`', "Upstream tag commit: ``$tagCommit``"
 $provenance = $provenance -replace 'VENTOY_SRC=/path/to/Ventoy-[0-9.]+', "VENTOY_SRC=/path/to/Ventoy-$versionName"
 $provenance = $provenance -replace 'VENTOY_RELEASE_DIR=/path/to/ventoy-[0-9.]+', "VENTOY_RELEASE_DIR=/path/to/ventoy-$versionName"
+$provenance = $provenance -replace 'Update-VentoyAssets\.ps1 -Version [0-9.]+', "Update-VentoyAssets.ps1 -Version $versionName"
 $provenance = $provenance -replace 'Ventoy [0-9.]+ official VTOYEFI', "Ventoy $versionName official VTOYEFI"
 $provenance = $provenance -replace 'x86_64 Secure Boot chain pins \(Ventoy [0-9.]+\)', "x86_64 Secure Boot chain pins (Ventoy $versionName)"
 $provenance = $provenance -replace 'ventoy-[0-9.]+-linux\.tar\.gz', $assetName

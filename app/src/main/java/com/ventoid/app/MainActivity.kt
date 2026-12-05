@@ -68,6 +68,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var buttonRefresh: Button
     private lateinit var buttonInstall: Button
     private lateinit var buttonInspect: Button
+    private lateinit var buttonBrowseImages: Button
     private lateinit var buttonUpdate: Button
     private lateinit var tabInspect: TextView
     private lateinit var tabUpdate: TextView
@@ -88,6 +89,7 @@ class MainActivity : AppCompatActivity() {
     private var deviceList: List<UsbDeviceItem> = emptyList()
     private var installProgressPresentation = InstallProgressPresenter.idle()
     private var confirmationDialog: AlertDialog? = null
+    private var imageBrowserDialog: AlertDialog? = null
     private var inspectTabSelected = true
     private var pendingDiagnostic: String? = null
 
@@ -120,6 +122,7 @@ class MainActivity : AppCompatActivity() {
         buttonRefresh = findViewById(R.id.button_refresh)
         buttonInstall = findViewById(R.id.button_install)
         buttonInspect = findViewById(R.id.button_inspect)
+        buttonBrowseImages = findViewById(R.id.button_browse_images)
         buttonUpdate = findViewById(R.id.button_update)
         tabInspect = findViewById(R.id.tab_inspect)
         tabUpdate = findViewById(R.id.tab_update)
@@ -154,7 +157,7 @@ class MainActivity : AppCompatActivity() {
         buttonUpdate.setOnClickListener { onUpdateClicked() }
         tabInspect.setOnClickListener { selectTab(inspect = true) }
         tabUpdate.setOnClickListener { selectTab(inspect = false) }
-        textInspectResult.setOnClickListener { showFullImageList() }
+        buttonBrowseImages.setOnClickListener { showImageBrowser() }
         selectTab(inspect = true)
 
         spinnerUsb.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
@@ -302,13 +305,16 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         confirmationDialog?.dismiss()
+        imageBrowserDialog?.dismiss()
         scope.cancel()
         super.onDestroy()
     }
 
     private fun resetAnalysisState() {
         lastReport = null
+        imageBrowserDialog?.dismiss()
         textInspectResult.setText(R.string.inspect_result_placeholder)
+        buttonBrowseImages.visibility = View.GONE
         textUpdateStatus.setText(R.string.update_status_none)
         buttonUpdate.setText(R.string.update_run)
         updateControls()
@@ -458,6 +464,8 @@ class MainActivity : AppCompatActivity() {
     private fun renderInspectReport(report: DriveReport) {
         lastReport = report
         textInspectResult.text = buildInspectReportText(report)
+        buttonBrowseImages.visibility =
+            if (report.dataPartition?.bootableImages?.isNotEmpty() == true) View.VISIBLE else View.GONE
         if (report.ventoyDetected) {
             textUpdateStatus.text = getString(
                 R.string.update_status_detected,
@@ -583,25 +591,22 @@ class MainActivity : AppCompatActivity() {
         }
         report.dataPartition?.let { info ->
             lines += getString(R.string.inspect_line_files, info.fileCount, info.bootableCount)
-            if (info.bootableNames.isNotEmpty()) {
-                val previewNames = info.bootableNames.take(PREVIEW_IMAGE_COUNT)
-                var preview = previewNames.joinToString(", ")
-                if (info.truncated || info.bootableCount > previewNames.size) {
-                    preview += " ..."
-                }
-                lines += getString(R.string.inspect_line_iso_names, preview)
+            if (info.bootableImages.isNotEmpty()) {
+                val previewNames = info.bootableImages.take(PREVIEW_IMAGE_COUNT).map { it.name }
+                lines += getString(R.string.inspect_line_iso_names, previewNames.joinToString(", "))
                 if (info.bootableCount > previewNames.size) {
-                    lines += getString(R.string.inspect_line_iso_more, info.bootableCount)
+                    lines += getString(R.string.inspect_images_preview_count, previewNames.size, info.bootableCount)
                 }
             }
-            if (info.zeroByteBootableCount > 0) {
-                var names = info.zeroByteBootableNames.joinToString(", ")
-                if (info.zeroByteBootableCount > info.zeroByteBootableNames.size) {
-                    names += " ..."
+            if (info.scanLimited) lines += imageScanLimitText()
+            if (info.emptyImageCount > 0) {
+                var names = info.emptyImageNames.joinToString(", ")
+                if (info.emptyImageCount > info.emptyImageNames.size) {
+                    names += " …"
                 }
                 lines += getString(
-                    R.string.inspect_line_zero_byte_images,
-                    info.zeroByteBootableCount,
+                    R.string.inspect_line_empty_images,
+                    info.emptyImageCount,
                     names,
                 )
             }
@@ -625,19 +630,15 @@ class MainActivity : AppCompatActivity() {
         return lines.joinToString("\n")
     }
 
-    /** Shows the full bootable image list when the inline preview is capped. */
-    private fun showFullImageList() {
+    private fun showImageBrowser() {
         val info = lastReport?.dataPartition ?: return
-        if (info.bootableNames.size <= PREVIEW_IMAGE_COUNT) return
-        val names = info.bootableNames.toMutableList()
-        if (info.bootableCount > names.size) {
-            names += getString(R.string.inspect_images_dialog_more, info.bootableCount - names.size)
+        if (info.bootableImages.isEmpty() || imageBrowserDialog?.isShowing == true) return
+        val dialog = createBootImageBrowser(this, info)
+        dialog.setOnDismissListener {
+            if (imageBrowserDialog === dialog) imageBrowserDialog = null
         }
-        AlertDialog.Builder(this)
-            .setTitle(R.string.inspect_images_dialog_title)
-            .setMessage(names.joinToString("\n"))
-            .setPositiveButton(android.R.string.ok, null)
-            .show()
+        imageBrowserDialog = dialog
+        dialog.show()
     }
 
     private fun formatCapacity(bytes: Long): String {

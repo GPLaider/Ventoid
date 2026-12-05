@@ -22,8 +22,8 @@ data class InstallerAssets(
     companion object {
         private const val ventoyDigestAssetPath = "ventoy/ventoy.disk.img.sha256"
         private val requiredDigests = mapOf(
-            "boot/boot.img" to "85B4B080765738CA96620C32D8182EDDDBAF6A36149162946D12AA1F9802BC44",
-            "boot/core.img" to "183F3D54BE2D87FF1E149EF3DE63CC71701D4129C134CABAC3D9A76F1C5293DA",
+            "boot/boot.img" to "B57001CEA0D773ECAFBB81C6F96D1FF81B5C93DA3EB10F1B28F52195A382DA2D",
+            "boot/core.img" to "6859CAC8791DDDDF96BAA60B914EFA2EF1A5B2D51C4CE91DC190EFF5FFBCCD23",
         )
         // Ventoy 1.1.x x86_64 Secure Boot chain (Rocky-signed shim + MOK manager,
         // Ventoy fallback and signed GRUB payload). Legacy names fallback.efi / MokManager.efi

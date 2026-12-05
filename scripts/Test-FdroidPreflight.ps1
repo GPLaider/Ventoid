@@ -86,12 +86,21 @@ function New-FdroidBuildBlock {
     subdir: app
     sudo:
       - apt-get update
-      - apt-get install -y dosfstools faketime mtools
+      - apt-get install -y autoconf automake autopoint binutils-aarch64-linux-gnu
+        binutils-i686-linux-gnu binutils-mips64el-linux-gnuabi64 bison cpio curl
+        dosfstools faketime flex g++ gawk gcc gcc-aarch64-linux-gnu gcc-i686-linux-gnu
+        gcc-mips64el-linux-gnuabi64 gettext libc6-dev-arm64-cross libc6-dev-i386-cross
+        libc6-dev-mips64el-cross libtool make mtools musl-tools pkg-config python-is-python3
+        python3 xz-utils
+      - curl -fsSL -o /usr/local/src/grub-2.04.tar.xz https://ftp.gnu.org/gnu/grub/grub-2.04.tar.xz
+      - echo "e5292496995ad42dabe843a0192cf2a2c502e7ffcc7479398232b10a472df77d  /usr/local/src/grub-2.04.tar.xz"
+        | sha256sum -c -
     gradle:
       - yes
     srclibs:
-      - Ventoy@v1.1.18
+      - Ventoy@v1.1.19
     build:
+      - VENTOY_SRC=$$Ventoy$$ GRUB_TARBALL=/usr/local/src/grub-2.04.tar.xz bash ../scripts/build-ventoy-source-artifacts.sh
       - rm -f $$Ventoy$$/INSTALL/EFI/BOOT/BOOTX64.EFI $$Ventoy$$/INSTALL/EFI/BOOT/mmx64.efi
         $$Ventoy$$/INSTALL/EFI/BOOT/fbx64.efi $$Ventoy$$/INSTALL/EFI/BOOT/grubx64_real.efi
       - mcopy -i src/main/assets/ventoy/ventoy.disk.img ::/EFI/BOOT/BOOTX64.EFI $$Ventoy$$/INSTALL/EFI/BOOT/BOOTX64.EFI
@@ -103,9 +112,9 @@ function New-FdroidBuildBlock {
         | sha256sum -c -
       - echo "1a3687f923d077080fe49feb470e3932c2b1d3fd4c6439123aa0226246a24522  $$Ventoy$$/INSTALL/EFI/BOOT/mmx64.efi"
         | sha256sum -c -
-      - echo "fdf0cce80145af84cf79ac1e2c7b3249f10126a365e24f01a62cbe546239569f  $$Ventoy$$/INSTALL/EFI/BOOT/fbx64.efi"
+      - echo "417785428a25c5791cc96080bcd838ca71885a50930f43bd7560a43fb18f5aff  $$Ventoy$$/INSTALL/EFI/BOOT/fbx64.efi"
         | sha256sum -c -
-      - echo "5e4467ef7e81bd4c7bb3538af6e697f0dfd032e2d8d634aa890541e02cc364b8  $$Ventoy$$/INSTALL/EFI/BOOT/grubx64_real.efi"
+      - echo "20231a7c41f59b4f7b84952278d9e9d6d8bb3ddad24c290b5351ad3acc657fcf  $$Ventoy$$/INSTALL/EFI/BOOT/grubx64_real.efi"
         | sha256sum -c -
       - mv $$Ventoy$$ ..
       - cd ..

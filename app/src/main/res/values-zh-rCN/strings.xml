@@ -39,10 +39,14 @@
     <string name="inspect_line_files">数据分区：%1$d 个文件，其中 %2$d 个可启动镜像</string>
     <string name="inspect_line_iso_names">镜像：%1$s</string>
     <string name="inspect_line_free">可用空间：%1$s</string>
-    <string name="inspect_line_zero_byte_images">警告：%1$d 个 0 字节镜像无法启动：%2$s</string>
-    <string name="inspect_line_iso_more">点按此报告可列出全部 %1$d 个镜像。</string>
+    <string name="inspect_line_empty_images">有 %1$d 个未写入数据的镜像，无法启动。%2$s</string>
+    <string name="inspect_images_preview_count">预览 %2$d 个镜像中的 %1$d 个</string>
+    <string name="inspect_browse_images">浏览镜像</string>
     <string name="inspect_images_dialog_title">可启动镜像</string>
-    <string name="inspect_images_dialog_more">……另有 %1$d 个</string>
+    <string name="inspect_images_search_hint">按文件名或路径搜索</string>
+    <string name="inspect_images_result_count">显示 %2$d 个镜像中的 %1$d 个</string>
+    <string name="inspect_images_no_results">没有符合搜索条件的镜像。</string>
+    <string name="inspect_images_scan_limited">已达到 %1$,d 个条目或 %2$d 层文件夹的扫描上限。可能还有镜像未列出。</string>
     <string name="install_success_confirmed">安装完成——已确认驱动器中的 Ventoy %1$s。</string>
     <string name="transfer_eta_seconds">剩余约 %1$d 秒</string>
     <string name="transfer_eta_minutes">剩余约 %1$d 分钟</string>

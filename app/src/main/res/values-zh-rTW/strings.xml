@@ -38,10 +38,14 @@
     <string name="inspect_line_files">資料分割區：%1$d 個檔案，其中 %2$d 個可開機映像檔</string>
     <string name="inspect_line_iso_names">映像檔：%1$s</string>
     <string name="inspect_line_free">可用空間：%1$s</string>
-    <string name="inspect_line_zero_byte_images">警告：%1$d 個 0 位元組的映像檔無法開機：%2$s</string>
-    <string name="inspect_line_iso_more">點按此報告可列出全部 %1$d 個映像檔。</string>
+    <string name="inspect_line_empty_images">有 %1$d 個未寫入資料的映像檔，無法開機。%2$s</string>
+    <string name="inspect_images_preview_count">預覽 %2$d 個映像檔中的 %1$d 個</string>
+    <string name="inspect_browse_images">瀏覽映像檔</string>
     <string name="inspect_images_dialog_title">可開機映像檔</string>
-    <string name="inspect_images_dialog_more">… 還有 %1$d 個</string>
+    <string name="inspect_images_search_hint">依檔名或路徑搜尋</string>
+    <string name="inspect_images_result_count">顯示 %2$d 個映像檔中的 %1$d 個</string>
+    <string name="inspect_images_no_results">沒有符合搜尋條件的映像檔。</string>
+    <string name="inspect_images_scan_limited">已達 %1$,d 個項目或 %2$d 層資料夾的掃描上限。清單可能缺少部分映像檔。</string>
     <string name="install_success_confirmed">安裝完成——已確認磁碟機上的 Ventoy %1$s。</string>
     <string name="transfer_eta_seconds">剩餘約 %1$d 秒</string>
     <string name="transfer_eta_minutes">剩餘約 %1$d 分鐘</string>

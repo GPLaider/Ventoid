@@ -19,10 +19,25 @@ from pathlib import Path
 EFI_HASHES = {
     "EFI/BOOT/BOOTX64.EFI": "1ff3f223c2fcf5b11615d042fcb5674c4651bbbc8505b5b2987d60da0cb65d1a",
     "EFI/BOOT/mmx64.efi": "1a3687f923d077080fe49feb470e3932c2b1d3fd4c6439123aa0226246a24522",
-    "EFI/BOOT/fbx64.efi": "fdf0cce80145af84cf79ac1e2c7b3249f10126a365e24f01a62cbe546239569f",
-    "EFI/BOOT/grubx64_real.efi": "5e4467ef7e81bd4c7bb3538af6e697f0dfd032e2d8d634aa890541e02cc364b8",
+    "EFI/BOOT/fbx64.efi": "417785428a25c5791cc96080bcd838ca71885a50930f43bd7560a43fb18f5aff",
+    "EFI/BOOT/grubx64_real.efi": "20231a7c41f59b4f7b84952278d9e9d6d8bb3ddad24c290b5351ad3acc657fcf",
 }
 FORBIDDEN_IMAGE_PATHS = ("ventoy/7z", "ventoy/imdisk", "ventoy/memdisk")
+REQUIRED_IMAGE_PATHS = (
+    "ENROLL_THIS_KEY_IN_MOKMANAGER.cer",
+    "tool/mount.exfat-fuse_aarch64",
+    "grub/grub.cfg",
+    "grub/i386-pc/command.lst",
+    "grub/i386-efi/command.lst",
+    "grub/x86_64-efi/command.lst",
+    "grub/arm64-efi/command.lst",
+    "grub/mips64el-efi/command.lst",
+    "ventoy/ventoy.cpio",
+    "ventoy/ventoy_x86.cpio",
+    "ventoy/ventoy_arm64.cpio",
+    "ventoy/ventoy_mips64.cpio",
+    "ventoy/vtloopex.cpio",
+)
 
 
 class Args(argparse.Namespace):
@@ -134,6 +149,11 @@ def main() -> int:
             ok = actual_hash == expected_hash
             print(f"{internal_path} {'OK' if ok else 'MISMATCH ' + actual_hash}")
             if not ok:
+                return 1
+        for required_path in REQUIRED_IMAGE_PATHS:
+            present = required_path in image_paths
+            print(f"{required_path} {'OK' if present else 'MISSING'}")
+            if not present:
                 return 1
         for forbidden_path in FORBIDDEN_IMAGE_PATHS:
             present = any(

@@ -33,17 +33,22 @@ enum class DriveNote {
     NEWER_THAN_BUNDLED,
 }
 
+data class BootableImage(val path: String, val sizeBytes: Long) {
+    val name: String get() = path.substringAfterLast('/')
+}
+
 /** Read-only summary of the Ventoy data partition (exFAT part1). */
 data class DataPartitionInfo(
     val totalBytes: Long,
     val freeBytes: Long,
     val fileCount: Int,
-    val bootableCount: Int,
-    val bootableNames: List<String>,
-    val truncated: Boolean,
-    val zeroByteBootableCount: Int = 0,
-    val zeroByteBootableNames: List<String> = emptyList(),
-)
+    val bootableImages: List<BootableImage>,
+    val scanLimited: Boolean,
+    val emptyImageCount: Int = 0,
+    val emptyImageNames: List<String> = emptyList(),
+) {
+    val bootableCount: Int get() = bootableImages.size
+}
 
 data class DriveReport(
     val capacityBytes: Long,
@@ -165,20 +170,18 @@ class DriveInspector(
         return runCatching {
             val volume = ExFatVolume.open(BlockDeviceSectorSource(blockDevice, dataStart))
                 ?: return@runCatching null
-            val entries = volume.listEntries()
-            val files = entries.filter { !it.isDirectory }
+            val listing = volume.listEntries()
+            val files = listing.entries.filter { !it.isDirectory }
             val bootable = files.filter { isBootableImageName(it.name) }
-            // A zero-byte image can never boot; it is usually an interrupted copy.
-            val zeroByteBootable = bootable.filter { it.sizeBytes == 0L }
+            val emptyImages = bootable.filter { it.validDataBytes == 0L }
             DataPartitionInfo(
                 totalBytes = (layout.dataSectorCount ?: 0L) * SectorSource.SECTOR_SIZE,
                 freeBytes = runCatching { volume.freeSpaceBytes() }.getOrNull() ?: -1L,
                 fileCount = files.size,
-                bootableCount = bootable.size,
-                bootableNames = bootable.take(MAX_LIST_NAMES).map { it.name },
-                truncated = entries.size >= MAX_SCAN_ENTRIES,
-                zeroByteBootableCount = zeroByteBootable.size,
-                zeroByteBootableNames = zeroByteBootable.take(MAX_REPORT_NAMES).map { it.name },
+                bootableImages = bootable.map { BootableImage(it.path, it.sizeBytes) },
+                scanLimited = listing.limited,
+                emptyImageCount = emptyImages.size,
+                emptyImageNames = emptyImages.take(MAX_REPORT_NAMES).map { it.name },
             )
         }.getOrNull()
     }
@@ -311,8 +314,6 @@ class DriveInspector(
         private const val MBR_TYPE_FAT32_LBA = 0x0C
         private const val MAX_GPT_ENTRIES_BYTES = 16 * 1024 * 1024
         private const val MAX_REPORT_NAMES = 5
-        private const val MAX_LIST_NAMES = 100
-        private const val MAX_SCAN_ENTRIES = 4096
         private val GRUB_CFG_PATH = listOf("GRUB", "GRUB.CFG")
         private val BOOTABLE_EXTENSIONS = setOf("iso", "img", "vhd", "vhdx", "vdi", "wim", "efi")
         private val versionPattern = Regex("""set\s+VENTOY_VERSION\s*=\s*"([^"]+)""")
