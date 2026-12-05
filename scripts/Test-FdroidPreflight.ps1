@@ -87,11 +87,10 @@ function New-FdroidBuildBlock {
     sudo:
       - apt-get update
       - apt-get install -y autoconf automake autopoint binutils-aarch64-linux-gnu
-        binutils-i686-linux-gnu binutils-mips64el-linux-gnuabi64 bison cpio curl
-        dosfstools faketime flex g++ gawk gcc gcc-aarch64-linux-gnu gcc-i686-linux-gnu
-        gcc-mips64el-linux-gnuabi64 gettext libc6-dev-arm64-cross libc6-dev-i386-cross
-        libc6-dev-mips64el-cross libtool make mtools musl-tools pkg-config python-is-python3
-        python3 xz-utils
+        binutils-i686-linux-gnu binutils-mips64el-linux-gnuabi64 bison cpio curl dosfstools
+        faketime flex g++ gawk gcc gcc-aarch64-linux-gnu gcc-i686-linux-gnu gcc-mips64el-linux-gnuabi64
+        gettext libc6-dev-arm64-cross libc6-dev-i386-cross libc6-dev-mips64el-cross
+        libtool make mtools musl-tools pkg-config python-is-python3 python3 xz-utils
       - curl -fsSL -o /usr/local/src/grub-2.04.tar.xz https://ftp.gnu.org/gnu/grub/grub-2.04.tar.xz
       - echo "e5292496995ad42dabe843a0192cf2a2c502e7ffcc7479398232b10a472df77d  /usr/local/src/grub-2.04.tar.xz"
         | sha256sum -c -
