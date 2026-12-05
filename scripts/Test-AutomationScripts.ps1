@@ -103,6 +103,8 @@ Invoke-Step "Append one immutable F-Droid build" {
     $ventoyVersionMatch = [regex]::Match($provenance, 'Upstream version:\s*`([^`]+)`')
     Assert-True -Condition $ventoyVersionMatch.Success -Message "Could not read the pinned Ventoy version."
     Assert-True -Condition $fixtureBuild.Contains("Ventoy@v$($ventoyVersionMatch.Groups[1].Value)") -Message "Generated build has the wrong Ventoy srclib pin."
+    Assert-True -Condition $fixtureBuild.Contains("scripts/build-ventoy-source-artifacts.sh") -Message "Generated build does not compile Ventoy 1.1.19+ source artifacts."
+    Assert-True -Condition $fixtureBuild.Contains("e5292496995ad42dabe843a0192cf2a2c502e7ffcc7479398232b10a472df77d") -Message "Generated build is missing the GNU GRUB 2.04 tarball SHA-256 pin."
     Assert-True -Condition (-not $fixtureBuild.Contains("scandelete:")) -Message "Generated build reintroduced stage-invalid scandelete for Ventoy."
     Assert-True -Condition $fixtureBuild.Contains("&& rm -rf Ventoy") -Message "Generated build does not remove the temporary Ventoy source after the build."
     Assert-True -Condition $firstUpdate.Contains("Ventoy srclib version pinned in each build") -Message "MaintainerNotes were not made version-stable."
@@ -165,6 +167,12 @@ Invoke-Step "Inspect signed EFI files inside ventoy.disk.img" {
         "EFI/BOOT/mmx64.efi OK",
         "EFI/BOOT/fbx64.efi OK",
         "EFI/BOOT/grubx64_real.efi OK",
+        "ENROLL_THIS_KEY_IN_MOKMANAGER.cer OK",
+        "tool/mount.exfat-fuse_aarch64 OK",
+        "grub/i386-pc/command.lst OK",
+        "grub/x86_64-efi/command.lst OK",
+        "ventoy/ventoy.cpio OK",
+        "ventoy/ventoy_x86.cpio OK",
         "ventoy/7z absent",
         "ventoy/imdisk absent",
         "ventoy/memdisk absent"

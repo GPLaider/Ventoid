@@ -40,9 +40,9 @@ The app currently includes boot assets under `app/src/main/assets/`:
 - `boot/core.img`
 - `ventoy/ventoy.disk.img`
 
-These files are documented in `ASSET_PROVENANCE.md` so reviewers can trace their upstream source and licensing basis. The `ventoy.disk.img` file is rebuildable with `bash scripts/build-ventoy-disk-img.sh` from the upstream Ventoy `INSTALL/` tree using `dosfstools` and `mtools`.
+These files are documented in `ASSET_PROVENANCE.md` so reviewers can trace their upstream source and licensing basis. For Ventoy 1.1.19 and later, `bash scripts/build-ventoy-source-artifacts.sh` compiles `vtchmod`, the `ventoy/*.cpio` archives, and the five Ventoy-patched GRUB 2.04 target trees from source before `bash scripts/build-ventoy-disk-img.sh` packages `ventoy.disk.img` using `dosfstools`, `mtools`, and `faketime`.
 
-For F-Droid builds, the script defaults to `DEBLOB_FDROID=1`, which removes non-Secure-Boot prebuilt blobs (`imdisk`, `memdisk`, `7za.exe`) while **retaining** the pinned x86_64 Secure Boot chain (Rocky Linux 9.8 signed `BOOTX64.EFI` + `mmx64.efi`, plus Ventoy `fbx64.efi` / `grubx64_real.efi`). Full PE hashes, SBAT, license, and source pins are in `ASSET_PROVENANCE.md`.
+For F-Droid builds, the packaging script defaults to `DEBLOB_FDROID=1`, which removes non-Secure-Boot prebuilt blobs (`imdisk`, `memdisk`, `7za.exe`), replaces truncated ELF `tool/mount.exfat-fuse_*` slices with non-executable compatibility markers so legacy BIOS checks pass, and **retains** the pinned x86_64 Secure Boot chain (Rocky Linux 9.8 signed `BOOTX64.EFI` + `mmx64.efi`, plus Ventoy `fbx64.efi` / `grubx64_real.efi`). Full PE hashes, SBAT, license, and source pins are in `ASSET_PROVENANCE.md`.
 
 ## Maintenance Notes
 

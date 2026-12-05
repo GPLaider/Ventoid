@@ -1,6 +1,6 @@
 # Ventoid development roadmap
 
-Updated: 2026-12-02. This roadmap covers development and release verification.
+Updated: 2026-12-05. This roadmap covers development and release verification.
 See [CHANGELOG.md](CHANGELOG.md) for implemented changes and
 [RECOVERY-HANDOFF.md](RECOVERY-HANDOFF.md) for historical verification evidence.
 
@@ -10,9 +10,9 @@ See [CHANGELOG.md](CHANGELOG.md) for implemented changes and
 | --- | --- |
 | Latest published Ventoid release | 0.4.1, versionCode 17, tag `v0.4.1` |
 | App version in this checkout | 0.4.2, versionCode 18 |
-| Bundled Ventoy | 1.1.18 |
-| Latest upstream release checked | [Ventoy 1.1.18](https://github.com/ventoy/Ventoy/releases/tag/v1.1.18), published 2026-10-09 |
-| Next app release target | 0.4.2, searchable image list and Traditional Chinese (Taiwan) UI |
+| Bundled Ventoy | 1.1.19 |
+| Latest upstream release checked | [Ventoy 1.1.19](https://github.com/ventoy/Ventoy/releases/tag/v1.1.19), published 2026-12-04 |
+| Next app release target | 0.4.2, Ventoy 1.1.19 update, searchable image list, and Traditional Chinese (Taiwan) UI |
 
 Released features include drive inspection, non-destructive
 updates, ISO listing and free-space analysis, large-drive support, sampled
@@ -42,11 +42,19 @@ BIOS boot repair. Updates now reject newer installed versions before writing.
 - [x] Pass 126 unit tests, release lint, APK/AAB builds, and six UI/lifecycle/export
   checks on Android 15 and 16 emulators. Four QEMU output-fixture tests are
   skipped in the normal Android run; the bundled firmware is unchanged.
+- [x] Validate and package Ventoy 1.1.19 for 0.4.2, adapt the F-Droid rebuild
+  recipe to Ventoy 1.1.19's `BLOBs Clear` tree (`vtchmod`, `cpio`, and five
+  GRUB 2.04 targets built from source in Debian 12 bookworm), fix legacy BIOS
+  error 4098 on F-Droid-rebuilt VTOYEFI images, and verify BIOS/UEFI menus and
+  guest ISO boots (CorePure64 BIOS, Memtest86+ UEFI) for both the bundled and
+  F-Droid-rebuilt images.
 
-Ventoy 1.1.18 upstream changes include Windows/WinPE Secure Boot version checking,
-Ubuntu persistence and Fedora boot fixes, and experimental SteamOS recovery-image
-support. These are upstream claims until the corresponding Ventoid workflow is
-verified.
+Ventoy 1.1.19 upstream changes include fixing the 1.1.18 GRUB2 mode regression
+(`#3772`, `#3817`), Ubuntu Server 22.04/24.04/26.04 storage probing (`#3810`),
+`Ventoy2Disk.sh` data sync (`#3806`), VentoyPart udev rules cleanup, NixOS
+26.05+ (`#3813`), latest CoreOS (`#3797`), and Plugson conf-replace checks
+(`#3793`). These are upstream claims until the corresponding Ventoid workflow
+is verified.
 
 ## Feature backlog
 
@@ -67,6 +75,25 @@ Normal use must remain offline, root-free, ad-free, and free of analytics. Any
 filesystem-writing addition needs explicit disk-boundary and interruption tests.
 
 ## Evidence boundaries
+
+The 2026-12-05 Ventoy 1.1.19 update checks for 0.4.2 passed Android release
+lint, APK/AAB builds, all 130 local unit tests (including four QEMU disk-image
+generation fixtures using the actual prior 1.1.18 assets for MBR/GPT upgrades
+and verifying the 2 KiB data-partition marker), automation checks, and seven
+Android 15 emulator UI/lifecycle checks. QEMU 11.1.3 with SeaBIOS and OVMF
+reached the visible Ventoy **1.1.19** menu for all eight combinations (fresh
+and 1.1.18→1.1.19 upgraded, MBR and GPT, BIOS and UEFI) and booted CorePure64
+16.2 to a shell under BIOS and Memtest86+ 9.00 under UEFI. In a clean Debian 12
+bookworm (`linux/amd64`) container matching the F-Droid build environment,
+`scripts/build-ventoy-source-artifacts.sh` + `scripts/build-ventoy-disk-img.sh`
+rebuilt the complete 32 MiB FAT16 VTOYEFI image from `Ventoy@v1.1.19` + GNU
+GRUB 2.04 (`grub-2.04.tar.xz`) with the four verified official x86_64 Secure
+Boot EFI files (SHA-256
+`a42b2cd5ae089306be682da89567c2d2bade288eeefe326081e81e6a46eb101d`); that
+F-Droid-rebuilt image passed `scripts/fdroid/check_assets.py` and booted both
+CorePure64 16.2 (BIOS) and Memtest86+ 9.00 (UEFI) in QEMU without error 4098.
+OVMF was used without Secure Boot enforcement; physical Android OTG writes and
+hardware Secure Boot MOK enrollment remain unverified.
 
 The 2026-11-01 0.4.1 checks passed release lint, APK/AAB builds, 126 unit tests,
 and six emulator UI tests covering rotation, operation locking, confirmation,

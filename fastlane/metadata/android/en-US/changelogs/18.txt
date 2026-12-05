@@ -1,6 +1,5 @@
-Ventoid 0.4.2 adds a searchable boot image list and Traditional Chinese (Taiwan).
+Ventoid 0.4.2 updates bundled Ventoy to 1.1.19 and adds searchable boot images and Traditional Chinese (Taiwan).
 
-- See the path and size of each image found on exFAT drives.
-- Search by file name or folder path.
-- See when scan limits leave the list incomplete.
-- Continues to bundle Ventoy 1.1.18.
+- Update Ventoy from 1.1.18 to 1.1.19 (fixes the 1.1.18 GRUB2 regression and Ubuntu Server/NixOS/CoreOS boot issues).
+- Fix legacy BIOS error 4098 on F-Droid source-rebuilt VTOYEFI images.
+- Browse exFAT boot images by path and size, search by name or folder, and see scan limit notices.

@@ -6,6 +6,19 @@ signing identities.
 
 ## Unreleased — 0.4.2
 
+- Update the bundled Ventoy payload from 1.1.18 to 1.1.19 using the
+  checksum-verified official Linux release. Refresh `boot.img`, `core.img`,
+  `ventoy.disk.img`, runtime digests, Ventoy-signed fallback/GRUB pins, and
+  source provenance while keeping Rocky-signed `BOOTX64.EFI`, `mmx64.efi`, and
+  the MOK enrollment certificate unchanged.
+- Adapt the F-Droid source-rebuild recipe to Ventoy 1.1.19's `BLOBs Clear` tree
+  by compiling `vtchmod`, the five `ventoy/*.cpio` archives, and all five
+  Ventoy-patched GRUB 2.04 targets from source (`scripts/build-ventoy-source-artifacts.sh`)
+  against checksum-verified GNU GRUB 2.04 (`grub-2.04.tar.xz`).
+- Fix legacy BIOS error 4098 on F-Droid-rebuilt VTOYEFI images by writing
+  non-executable `tool/mount.exfat-fuse_*` compatibility markers under
+  `DEBLOB_FDROID=1`, and enforce required GRUB/cpio/marker checks in
+  `scripts/build-ventoy-disk-img.sh` and `scripts/fdroid/check_assets.py`.
 - Add a Traditional Chinese (Taiwan) translation of the app interface.
 - Browse exFAT boot images by path and size, search by name or folder, and see
   when scan limits leave the results incomplete.

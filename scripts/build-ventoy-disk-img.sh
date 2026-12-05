@@ -59,6 +59,32 @@ if ! grep -q 'set.*VENTOY_VERSION=' "$GRUB_DIR/grub.cfg"; then
     exit 1
 fi
 
+for required_rel in \
+    "grub/i386-pc/command.lst" \
+    "grub/i386-efi/command.lst" \
+    "grub/x86_64-efi/command.lst" \
+    "grub/arm64-efi/command.lst" \
+    "grub/mips64el-efi/command.lst" \
+    "ventoy/ventoy.cpio" \
+    "ventoy/ventoy_x86.cpio" \
+    "ventoy/ventoy_arm64.cpio" \
+    "ventoy/ventoy_mips64.cpio" \
+    "ventoy/vtloopex.cpio" \
+    "EFI/BOOT/BOOTX64.EFI" \
+    "EFI/BOOT/mmx64.efi" \
+    "EFI/BOOT/fbx64.efi" \
+    "EFI/BOOT/grubx64_real.efi"; do
+    if [ ! -f "$INSTALL_DIR/$required_rel" ]; then
+        cat >&2 <<EOF
+Missing required VTOYEFI payload in VENTOY_SRC: $INSTALL_DIR/$required_rel
+Ventoy v1.1.19+ removed compiled GRUB modules and cpio archives from the git tree.
+Run scripts/build-ventoy-source-artifacts.sh first and inject the verified x86_64
+Secure Boot EFI files before building ventoy.disk.img.
+EOF
+        exit 1
+    fi
+done
+
 mkdir -p "$WORK_DIR/root/grub" "$(dirname "$OUT_IMG")"
 
 cp -a "$GRUB_DIR/grub.cfg" "$WORK_DIR/root/grub/"
@@ -103,6 +129,13 @@ if [ "$DEBLOB_FDROID" != "1" ]; then
     dd status=none bs=1024 count=16 if="$INSTALL_DIR/tool/i386/vtoycli" of="$WORK_DIR/root/tool/mount.exfat-fuse_i386"
     dd status=none bs=1024 count=16 if="$INSTALL_DIR/tool/x86_64/vtoycli" of="$WORK_DIR/root/tool/mount.exfat-fuse_x86_64"
     dd status=none bs=1024 count=16 if="$INSTALL_DIR/tool/aarch64/vtoycli" of="$WORK_DIR/root/tool/mount.exfat-fuse_aarch64"
+else
+    # Ventoy's legacy BIOS self-check (ventoy_cmd.c) only checks that
+    # tool/mount.exfat-fuse_aarch64 can be opened, failing with error 4098 if absent.
+    # Ship non-executable text markers instead of truncated ELF slices for F-Droid.
+    for arch in i386 x86_64 aarch64; do
+        printf 'Ventoy compatibility marker (non-executable)\n' >"$WORK_DIR/root/tool/mount.exfat-fuse_${arch}"
+    done
 fi
 
 if [ "$DEBLOB_FDROID" = "1" ]; then

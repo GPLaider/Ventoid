@@ -7,7 +7,7 @@
 
 ![Ventoid logo](docs/assets/ventoid-logo.png)
 
-Ventoid turns an Android phone into a practical Ventoy-style USB preparation tool. Plug in a USB drive over OTG, choose a layout, and prepare bootable USB media without needing a working PC. The bundled payload is the checksum-verified Ventoy 1.1.18 release.
+Ventoid turns an Android phone into a practical Ventoy-style USB preparation tool. Plug in a USB drive over OTG, choose a layout, and prepare bootable USB media without needing a working PC. The bundled payload is the checksum-verified Ventoy 1.1.19 release.
 
 It is built for offline Android OTG workflows, released on F-Droid, licensed as `GPL-3.0-only`, and includes no ads, no analytics, and no network dependency for normal use.
 
@@ -136,9 +136,10 @@ Successful and failed hardware combinations can be submitted with the [device co
 
 Image listing identifies supported filename extensions; it does not prove that
 an image boots. Sampled readback can miss damage between samples. QEMU checks
-reach the Ventoy 1.1.18 menu under both BIOS and UEFI for fresh and updated
-MBR/GPT layouts; ISO guest boots, Secure Boot enforcement, and physical Android
-OTG workflows still need separate verification.
+reach the Ventoy 1.1.19 menu under both BIOS and UEFI for fresh and updated
+MBR/GPT layouts (plus CorePure64 BIOS and Memtest86+ UEFI guest ISO boots,
+including the F-Droid source-rebuilt VTOYEFI image); Secure Boot enforcement
+and physical Android OTG workflows still need separate verification.
 
 The UI and operation-lifetime improvements above are included in
 [Ventoid 0.4.1](https://github.com/GPLaider/Ventoid/releases/tag/v0.4.1)
