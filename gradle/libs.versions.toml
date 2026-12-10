@@ -1,7 +1,7 @@
 [versions]
 android-gradle-plugin = "8.9.1"
 android-junit5 = "1.10.0.0"
-appcompat = "1.7.0"
+appcompat = "1.8.0"
 core-ktx = "1.15.0"
 junit = "5.11.3"
 kotlin = "2.1.0"
