@@ -1,89 +1,25 @@
 package com.ventoid.app.usb
 
 import android.content.Context
-import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
-import android.util.Log
 import com.ventoid.app.util.VentoidFileLogger
-import me.jahnen.libaums.core.driver.BlockDeviceDriver
-import me.jahnen.libaums.core.driver.scsi.commands.sense.MediaNotInserted
-import me.jahnen.libaums.core.usb.UsbCommunication
-import me.jahnen.libaums.core.usb.UsbCommunicationFactory
-import me.jahnen.libaums.libusbcommunication.LibusbCommunicationCreator
+import io.github.gplaider.libusboid.android.UsbDeviceOpener
+import io.github.gplaider.libusboid.android.UsbMassStorageDevice
+import java.io.Closeable
 import java.io.IOException
 
 /**
- * Discovers USB mass-storage devices and opens libaums block-device sessions for them.
+ * Discovers USB mass-storage devices and opens libusboid block-device sessions for them.
  */
 object UsbMassStorageHelper {
 
-    private const val INTERFACE_SUBCLASS_SCSI = 6
-    private const val INTERFACE_PROTOCOL_BULK = 80
-
-    private var libusbRegistered = false
-
-    fun ensureLibusbRegistered() {
-        if (libusbRegistered) return
-        UsbCommunicationFactory.apply {
-            registerCommunication(LibusbCommunicationCreator())
-            underlyingUsbCommunication = UsbCommunicationFactory.UnderlyingUsbCommunication.OTHER
-        }
-        libusbRegistered = true
-    }
-
     /** Returns connected USB mass-storage devices with user-friendly display names. */
     fun getMassStorageDevices(context: Context): List<UsbDeviceItem> {
-        ensureLibusbRegistered()
         val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
-        val list = mutableListOf<UsbDeviceItem>()
-        for (device in usbManager.deviceList.values) {
-            list += device.getMassStorageDescriptors()
-        }
-        return list
-    }
-
-    private fun UsbDevice.getMassStorageDescriptors(): List<UsbDeviceItem> {
-        val result = mutableListOf<UsbDeviceItem>()
-        for (index in 0 until interfaceCount) {
-            val usbInterface = getInterface(index)
-            if (usbInterface.interfaceClass != UsbConstants.USB_CLASS_MASS_STORAGE ||
-                usbInterface.interfaceSubclass != INTERFACE_SUBCLASS_SCSI ||
-                usbInterface.interfaceProtocol != INTERFACE_PROTOCOL_BULK
-            ) {
-                continue
-            }
-            if (usbInterface.endpointCount != 2) continue
-
-            var outEndpoint: UsbEndpoint? = null
-            var inEndpoint: UsbEndpoint? = null
-            for (endpointIndex in 0 until usbInterface.endpointCount) {
-                val endpoint = usbInterface.getEndpoint(endpointIndex)
-                if (endpoint.type != UsbConstants.USB_ENDPOINT_XFER_BULK) continue
-                if (endpoint.direction == UsbConstants.USB_DIR_OUT) {
-                    outEndpoint = endpoint
-                } else {
-                    inEndpoint = endpoint
-                }
-            }
-
-            if (outEndpoint != null && inEndpoint != null) {
-                val product = runCatching {
-                    productName?.takeIf(String::isNotBlank) ?: "USB Storage"
-                }.getOrDefault("USB Storage")
-                val vidPid = "VID:PID $vendorId:$productId"
-                result += UsbDeviceItem(
-                    displayName = "$product ($vidPid)",
-                    usbDevice = this,
-                    usbInterface = usbInterface,
-                    inEndpoint = inEndpoint,
-                    outEndpoint = outEndpoint,
-                )
-            }
-        }
-        return result
+        return discoverMassStorageDevices(usbManager).map { it.toDeviceItem() }
     }
 
     /**
@@ -92,68 +28,80 @@ object UsbMassStorageHelper {
      */
     @Throws(IOException::class)
     fun openBlockDevice(context: Context, item: UsbDeviceItem): BlockDeviceSession {
-        ensureLibusbRegistered()
         val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
-        if (!usbManager.hasPermission(item.usbDevice)) {
+        val matches = discoverMassStorageDevices(usbManager)
+            .filter { it.connectionKey() == item.connectionKey }
+        if (matches.size != 1) {
+            VentoidFileLogger.log(
+                "USB device match failed for ${item.displayName}: expected 1, found ${matches.size}"
+            )
+            throw IOException("USB device no longer uniquely matches the selected drive")
+        }
+
+        val matched = matches.single()
+        if (!usbManager.hasPermission(matched.device)) {
             throw SecurityException("USB permission not granted")
         }
 
-        val usbCommunication = UsbCommunicationFactory.createUsbCommunication(
-            usbManager,
-            item.usbDevice,
-            item.usbInterface,
-            item.outEndpoint,
-            item.inEndpoint,
+        VentoidFileLogger.log("Opening USB mass storage device ${item.displayName}")
+        val disk = UsbDeviceOpener.open(matched)
+
+        return closeOnFailure(
+            close = disk::close,
+            operation = {
+                VentoidFileLogger.log("UsbDeviceOpener.open OK")
+                val device = LibusboidBlockDevice(disk)
+                VentoidFileLogger.log(
+                    "USB capacity: blockSize=${device.blockSize} blocks=${device.blocks}"
+                )
+                BlockDeviceSession(device, disk)
+            },
         )
+    }
 
-        var lun = 0
-        try {
-            val maxLun = ByteArray(1)
-            usbCommunication.controlTransfer(161, 254, 0, item.usbInterface.id, maxLun, 1)
-            lun = 0.coerceIn(0, maxLun[0].toInt().and(0xFF))
-            VentoidFileLogger.log("Get Max LUN = $lun")
-        } catch (e: Exception) {
-            VentoidFileLogger.log("Get Max LUN failed, using LUN 0: $e")
-            Log.w("Ventoid", "Get Max LUN failed, using LUN 0", e)
-        }
+    private fun discoverMassStorageDevices(usbManager: UsbManager): List<UsbMassStorageDevice> {
+        val candidates = UsbMassStorageDevice.discover(usbManager)
+            .filter { it.usbInterface.endpointCount == 2 }
+        val keyCounts = candidates.groupingBy { it.connectionKey() }.eachCount()
+        return candidates.filter { keyCounts.getValue(it.connectionKey()) == 1 }
+    }
 
-        VentoidFileLogger.log("createBlockDevice LUN=$lun")
-        val blockDevice = VentoidScsiBlockDevice(usbCommunication, lun.toByte())
-        try {
-            closeOnFailure(
-                close = usbCommunication::close,
-                operation = blockDevice::init,
-            )
-            VentoidFileLogger.log("blockDevice.init() OK")
-        } catch (e: MediaNotInserted) {
-            VentoidFileLogger.log(e)
-            throw IOException("No media in drive", e)
-        }
+    private fun UsbMassStorageDevice.connectionKey(): String =
+        connectionKeyOf(device, usbInterface, inEndpoint, outEndpoint)
 
-        val normalizedBlockDevice = LibaumsScsiBlockDeviceAdapter(blockDevice)
-        VentoidFileLogger.log(
-            "USB capacity: blockSize=${normalizedBlockDevice.blockSize} " +
-                "rawLastBlock=${blockDevice.blocks} blocks=${normalizedBlockDevice.blocks}"
+    private fun UsbMassStorageDevice.toDeviceItem(): UsbDeviceItem {
+        val product = runCatching {
+            device.productName?.takeIf(String::isNotBlank) ?: "USB Storage"
+        }.getOrDefault("USB Storage")
+        val vidPid = "VID:PID ${device.vendorId}:${device.productId}"
+        return UsbDeviceItem(
+            displayName = "$product ($vidPid)",
+            usbDevice = device,
+            usbInterface = usbInterface,
+            inEndpoint = inEndpoint,
+            outEndpoint = outEndpoint,
         )
-
-        return BlockDeviceSession(normalizedBlockDevice, usbCommunication, lun.toByte()) {
-            try {
-                usbCommunication.close()
-                VentoidFileLogger.log("USB connection closed")
-            } catch (e: Exception) {
-                VentoidFileLogger.log("close failed: $e")
-            }
-        }
     }
 }
+
+private fun connectionKeyOf(
+    usbDevice: UsbDevice,
+    usbInterface: UsbInterface,
+    inEndpoint: UsbEndpoint,
+    outEndpoint: UsbEndpoint,
+): String =
+    "${usbDevice.deviceName}:${usbDevice.deviceId}:${usbDevice.vendorId}:" +
+        "${usbDevice.productId}:${usbInterface.id}:${usbInterface.alternateSetting}:" +
+        "${inEndpoint.address}:${inEndpoint.maxPacketSize}:" +
+        "${outEndpoint.address}:${outEndpoint.maxPacketSize}"
 
 internal inline fun <T> closeOnFailure(close: () -> Unit, operation: () -> T): T {
     try {
         return operation()
-    } catch (error: Exception) {
+    } catch (error: Throwable) {
         try {
             close()
-        } catch (closeError: Exception) {
+        } catch (closeError: Throwable) {
             if (closeError !== error) {
                 error.addSuppressed(closeError)
             }
@@ -163,26 +111,20 @@ internal inline fun <T> closeOnFailure(close: () -> Unit, operation: () -> T): T
 }
 
 /**
- * Wraps the open USB block device and related communication objects.
- * `syncBeforeClose()` tries to flush device caches before the session is closed.
+ * Wraps the open USB block device and its Closeable disk.
  */
 class BlockDeviceSession(
     val blockDevice: BlockDeviceDriver,
-    private val usbCommunication: UsbCommunication,
-    private val lun: Byte,
-    private val onClose: () -> Unit,
-) {
-    /** Best-effort SCSI SYNCHRONIZE CACHE(10) before closing the USB connection. */
-    fun syncBeforeClose() {
-        try {
-            UsbScsiSync.trySynchronizeCache(usbCommunication, lun)
-            VentoidFileLogger.log("syncBeforeClose: SYNCHRONIZE CACHE sent")
-        } catch (e: Exception) {
-            VentoidFileLogger.log("syncBeforeClose: $e")
-        }
-    }
+    private val disk: Closeable,
+) : Closeable {
+    private var closed = false
 
-    fun close() = onClose()
+    override fun close() {
+        if (closed) return
+        closed = true
+        disk.close()
+        VentoidFileLogger.log("USB connection closed")
+    }
 }
 
 data class UsbDeviceItem(
@@ -194,6 +136,5 @@ data class UsbDeviceItem(
 ) {
     // Display names are not identities: identical drives can be attached together.
     val connectionKey: String
-        get() = "${usbDevice.deviceName}:${usbDevice.deviceId}:${usbDevice.vendorId}:" +
-            "${usbDevice.productId}:${usbInterface.id}"
+        get() = connectionKeyOf(usbDevice, usbInterface, inEndpoint, outEndpoint)
 }

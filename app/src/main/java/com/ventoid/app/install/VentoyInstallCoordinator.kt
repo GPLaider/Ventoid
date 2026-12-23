@@ -29,35 +29,28 @@ class VentoyInstallCoordinator(
             } else {
                 onProgress(InstallProgress.Log(InstallMessage.SecureBootUnavailable))
             }
-            val session = UsbMassStorageHelper.openBlockDevice(context, device)
-            try {
-                try {
-                    val blockDevice = ConnectedBlockDevice(session.blockDevice, isConnected)
-                    if (expectedCapacity != null &&
-                        blockDevice.blocks * blockDevice.blockSize.toLong() != expectedCapacity
-                    ) throw IOException("Drive capacity changed after confirmation")
-                    VentoyInstaller(blockDevice).install(
-                        bootImg = assets.bootImg,
-                        coreImg = assets.coreImg,
-                        ventoyDiskImg = assets.ventoyDiskImg,
-                        useGpt = partitionScheme.useGpt,
-                        reserveSectors = reserveSectors,
-                    ) { step, current, total ->
-                        onProgress(
-                            InstallProgress.Step(
-                                stage = InstallStage.fromInstallerStep(step),
-                                current = current,
-                                total = total,
-                            )
+            UsbMassStorageHelper.openBlockDevice(context, device).use { session ->
+                val blockDevice = ConnectedBlockDevice(session.blockDevice, isConnected)
+                if (expectedCapacity != null &&
+                    blockDevice.blocks * blockDevice.blockSize.toLong() != expectedCapacity
+                ) throw IOException("Drive capacity changed after confirmation")
+                VentoyInstaller(blockDevice).install(
+                    bootImg = assets.bootImg,
+                    coreImg = assets.coreImg,
+                    ventoyDiskImg = assets.ventoyDiskImg,
+                    useGpt = partitionScheme.useGpt,
+                    reserveSectors = reserveSectors,
+                ) { step, current, total ->
+                    onProgress(
+                        InstallProgress.Step(
+                            stage = InstallStage.fromInstallerStep(step),
+                            current = current,
+                            total = total,
                         )
-                    }
-                    onProgress(InstallProgress.Step(InstallStage.VERIFY, 0, 1))
-                } finally {
-                    session.syncBeforeClose()
+                    )
                 }
-            } finally {
-                session.close()
             }
+            if (!isConnected()) throw IOException("Drive disconnected")
             onProgress(InstallProgress.Step(InstallStage.VERIFY, 1, 1))
             onProgress(InstallProgress.Log(InstallMessage.WriteProtectTip))
             onProgress(InstallProgress.Log(InstallMessage.Success))
@@ -91,30 +84,23 @@ class VentoyInstallCoordinator(
             } else {
                 onProgress(InstallProgress.Log(InstallMessage.SecureBootUnavailable))
             }
-            val session = UsbMassStorageHelper.openBlockDevice(context, device)
-            val result: VentoyUpdateResult
-            try {
-                try {
-                    result = VentoyUpdater(ConnectedBlockDevice(session.blockDevice, isConnected)).update(
-                        bootImg = assets.bootImg,
-                        coreImg = assets.coreImg,
-                        ventoyDiskImg = assets.ventoyDiskImg,
-                    ) { step, current, total ->
-                        onProgress(
-                            InstallProgress.Step(
-                                stage = InstallStage.fromInstallerStep(step),
-                                current = current,
-                                total = total,
-                            )
+            val result = UsbMassStorageHelper.openBlockDevice(context, device).use { session ->
+                val updateResult = VentoyUpdater(ConnectedBlockDevice(session.blockDevice, isConnected)).update(
+                    bootImg = assets.bootImg,
+                    coreImg = assets.coreImg,
+                    ventoyDiskImg = assets.ventoyDiskImg,
+                ) { step, current, total ->
+                    onProgress(
+                        InstallProgress.Step(
+                            stage = InstallStage.fromInstallerStep(step),
+                            current = current,
+                            total = total,
                         )
-                    }
-                    onProgress(InstallProgress.Step(InstallStage.VERIFY, 0, 1))
-                } finally {
-                    session.syncBeforeClose()
+                    )
                 }
-            } finally {
-                session.close()
+                updateResult
             }
+            if (!isConnected()) throw IOException("Drive disconnected")
             onProgress(InstallProgress.Step(InstallStage.VERIFY, 1, 1))
             onProgress(InstallProgress.Log(InstallMessage.UpdateSuccess))
             return result
@@ -153,6 +139,7 @@ enum class InstallStage {
                 "core" -> CORE
                 "part1" -> PARTITION_1
                 "ventoy" -> VENTOY
+                "verify" -> VERIFY
                 else -> UNKNOWN
             }
         }

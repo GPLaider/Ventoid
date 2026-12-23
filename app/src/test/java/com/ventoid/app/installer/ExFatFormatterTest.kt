@@ -97,4 +97,30 @@ class ExFatFormatterTest {
         assertEquals('A'.code.toShort(), le.getShort('a'.code * 2))
         assertEquals('Z'.code.toShort(), le.getShort('z'.code * 2))
     }
+
+    @Test
+    fun `mutating returned upcase tables does not change later tables or root checksum`() {
+        val expected = ExFatFormatter.buildUpcaseTableData()
+        val direct = ExFatFormatter.buildUpcaseTableData()
+        val padded = ExFatFormatter.buildUpcaseTable(sectorsPerCluster = 256, clusterCount = 2)
+        val volumeSectors = 248_110_903_296L / 512L
+        val sectorsPerCluster = ExFatFormatter.sectorsPerCluster(volumeSectors)
+        val layout = ExFatFormatter.computeVolumeLayout(volumeSectors, sectorsPerCluster)
+        val checksumBefore = ByteBuffer.wrap(
+            ExFatFormatter.buildRootDirectoryCluster(sectorsPerCluster, layout),
+        ).order(ByteOrder.LITTLE_ENDIAN).getInt(36)
+
+        direct.fill(0x5A)
+        padded.fill(0x3C)
+
+        val freshDirect = ExFatFormatter.buildUpcaseTableData()
+        val freshPadded = ExFatFormatter.buildUpcaseTable(sectorsPerCluster = 256, clusterCount = 2)
+        val checksumAfter = ByteBuffer.wrap(
+            ExFatFormatter.buildRootDirectoryCluster(sectorsPerCluster, layout),
+        ).order(ByteOrder.LITTLE_ENDIAN).getInt(36)
+
+        assertTrue(expected.contentEquals(freshDirect))
+        assertTrue(freshPadded.copyOf(expected.size).contentEquals(expected))
+        assertEquals(checksumBefore, checksumAfter)
+    }
 }

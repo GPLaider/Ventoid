@@ -4,10 +4,8 @@ import com.ventoid.app.inspect.BlockDeviceSectorSource
 import com.ventoid.app.inspect.DriveInspector
 import com.ventoid.app.inspect.PartitionStyle
 import com.ventoid.app.util.VentoidFileLogger
-import me.jahnen.libaums.core.driver.BlockDeviceDriver
+import com.ventoid.app.usb.BlockDeviceDriver
 import java.io.IOException
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
 /** Outcome of a non-destructive Ventoy update. */
 data class VentoyUpdateResult(
@@ -20,10 +18,10 @@ data class VentoyUpdateResult(
 /**
  * Non-destructive Ventoy update, ported from the update path of upstream
  * VentoyWorker.sh (the "-u" mode). The data partition and the partition table
- * are left untouched: only the boot code, core image, and the VTOYEFI payload
- * are rewritten. Like upstream, bytes 384-399 (disk UUID) and the eight sectors
- * at 2040-2047 (reserved tail, overlapping the core image end) are backed up
- * and restored around the writes.
+ * are left untouched: only the boot code, core image prefix, and the VTOYEFI
+ * payload are rewritten. Like upstream, bytes 384-399 (disk UUID) are preserved.
+ * The eight reserved sectors at 2040-2047 (overlapping the core image end) are
+ * read before any write and never overwritten.
  */
 class VentoyUpdater(
     private val blockDevice: BlockDeviceDriver,
@@ -81,6 +79,11 @@ class VentoyUpdater(
         require(coreImg.size >= coreBytes) {
             "core.img must be at least $coreBytes bytes"
         }
+        require(coreOffset + coreSectors == RESERVED_TAIL_SECTOR + RESERVED_TAIL_SECTORS) {
+            "core image must end at the protected reserved tail"
+        }
+        val corePrefixSectors = RESERVED_TAIL_SECTOR - coreOffset
+        val corePrefixBytes = (corePrefixSectors * VentoyConstants.SECTOR_SIZE).toInt()
         VentoidFileLogger.log(
             "update: style=" + report.partitionStyle +
                 " old=" + (report.ventoyVersion ?: "unknown") +
@@ -88,8 +91,9 @@ class VentoyUpdater(
                 " part2Start=" + layout.efiStartSector,
         )
 
-        // Upstream preserves the disk UUID (bytes 384-399) and the reserved tail
-        // (sectors 2040-2047) across the boot/core writes.
+        // Upstream preserves the disk UUID (bytes 384-399). The reserved tail
+        // (sectors 2040-2047) is read here and left untouched; only the core prefix
+        // before RESERVED_TAIL_SECTOR is written.
         progress?.invoke("mbr", 0, 1)
         val sector0 = readSectors(0, 1)
         val reservedTail = readSectors(RESERVED_TAIL_SECTOR, RESERVED_TAIL_SECTORS)
@@ -116,16 +120,15 @@ class VentoyUpdater(
         } else {
             coreImg
         }
-        writeSectors(coreOffset, patchedCore, 0, coreBytes)
-        writeSectors(RESERVED_TAIL_SECTOR, reservedTail)
-        // The reserved tail (2040-2047) intentionally differs from core.img after
-        // the restore, so the sampled check stops short of it.
+        writeSectors(coreOffset, patchedCore, 0, corePrefixBytes)
+        // The reserved tail (2040-2047) is never written during an update, so the
+        // sampled check stops before it.
         SampledVerifier.verifyRegion(
             blockDevice,
             coreOffset,
             patchedCore,
             0,
-            RESERVED_TAIL_SECTOR - coreOffset,
+            corePrefixSectors,
             16,
         )
         progress?.invoke("core", coreSectors.toLong(), coreSectors.toLong())
@@ -136,7 +139,7 @@ class VentoyUpdater(
 
         val ventoyTotalSectors = VentoyConstants.VENTOY_SECTOR_NUM.toLong()
         progress?.invoke("ventoy", 0, ventoyTotalSectors)
-        val chunkSectors = 256L
+        val chunkSectors = SectorWriter.CHUNK_SECTORS
         var written = 0L
         while (written < ventoyTotalSectors) {
             val chunk = minOf(chunkSectors, ventoyTotalSectors - written).toInt()
@@ -156,6 +159,25 @@ class VentoyUpdater(
             0,
             ventoyTotalSectors,
         )
+        VentoidFileLogger.log("update: final readback start")
+        progress?.invoke("verify", 0, 1)
+        val readback = FinalReadback(blockDevice)
+        readback.verify(0, sector0)
+        readback.verify(coreOffset, patchedCore, corePrefixBytes)
+        readback.verify(RESERVED_TAIL_SECTOR, reservedTail)
+        readback.verify(
+            layout.efiStartSector,
+            ventoyDiskImg,
+            VentoyConstants.VENTOY_EFI_PART_SIZE_BYTES,
+        ) { completed ->
+            if (completed < VentoyConstants.VENTOY_EFI_PART_SIZE_BYTES) {
+                progress?.invoke(
+                    "verify",
+                    completed.toLong(),
+                    VentoyConstants.VENTOY_EFI_PART_SIZE_BYTES.toLong(),
+                )
+            }
+        }
 
         val verification = inspector.inspect(ventoyDiskImg)
         if (!verification.ventoyDetected ||
@@ -183,27 +205,10 @@ class VentoyUpdater(
         return BlockDeviceSectorSource(blockDevice, blockOffset).readSectors(0, sectorCount)
     }
 
-    /** Writes [length] bytes from [data] starting at [dataOffset]; chunked like the installer. */
+    /** Writes [length] bytes from [data] starting at [dataOffset] via the shared chunked writer. */
     @Throws(IOException::class)
     private fun writeSectors(blockOffset: Long, data: ByteArray, dataOffset: Int = 0, length: Int = data.size) {
-        require(length > 0 && length % blockSize == 0) {
-            "Length must be positive and multiple of blockSize"
-        }
-        val chunkBytes = blockSize * 256
-        var offset = blockOffset
-        var position = dataOffset
-        var remaining = length
-        val buffer = ByteBuffer.allocate(chunkBytes).order(ByteOrder.LITTLE_ENDIAN)
-        while (remaining > 0) {
-            val toWrite = minOf(chunkBytes, remaining)
-            buffer.clear()
-            buffer.put(data, position, toWrite)
-            buffer.flip()
-            blockDevice.write(offset, buffer)
-            offset += toWrite / blockSize
-            position += toWrite
-            remaining -= toWrite
-        }
+        blockDevice.writeSectorsChunked(blockOffset, data, dataOffset, length)
     }
 
     private fun writeLeLong(target: ByteArray, offset: Int, value: Long) {

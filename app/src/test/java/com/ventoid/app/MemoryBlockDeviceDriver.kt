@@ -1,6 +1,6 @@
 package com.ventoid.app
 
-import me.jahnen.libaums.core.driver.BlockDeviceDriver
+import com.ventoid.app.usb.BlockDeviceDriver
 import java.io.IOException
 import java.nio.ByteBuffer
 
@@ -21,7 +21,7 @@ class MemoryBlockDeviceDriver(
     }
 
     @Throws(IOException::class)
-    override fun init() {
+    private fun init() {
         require(sizeBytes % blockSize == 0L) {
             "Size must be multiple of block size"
         }

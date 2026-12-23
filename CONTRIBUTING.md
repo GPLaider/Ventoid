@@ -68,7 +68,7 @@ boot and Secure Boot evidence.
 Run the normal Android verification before sending a pull request:
 
 ```powershell
-.\gradlew.bat :app:lintRelease :app:testDebugUnitTest :app:assembleRelease :app:bundleRelease
+.\gradlew.bat :app:lintRelease :app:testDebugUnitTest :libusboid-core:test :libusboid-android:testDebugUnitTest :app:assembleRelease :app:bundleRelease
 ```
 
 For release or F-Droid metadata work, run:

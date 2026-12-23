@@ -2,7 +2,7 @@ package com.ventoid.app.installer
 
 import android.util.Log
 import com.ventoid.app.util.VentoidFileLogger
-import me.jahnen.libaums.core.driver.BlockDeviceDriver
+import com.ventoid.app.usb.BlockDeviceDriver
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -365,15 +365,21 @@ class VentoyInstaller(
         try { Log.d(tag, "layout: part1Start=${layout.part1StartSector} part2Start=${layout.part2StartSector} part1Count=${layout.part1SectorCount}") } catch (_: Exception) { }
         val bootCode = bootImg.copyOf(VentoyConstants.MBR_BOOT_CODE_SIZE)
         progress?.invoke("mbr", 0, 1)
+        val tableRegions: List<Pair<Long, ByteArray>>
         if (useGpt) {
             VentoidFileLogger.log("install: writing GPT")
             try { Log.d(tag, "install: writing GPT") } catch (_: Exception) { }
             val gpt = buildGpt(layout, totalBlocks, bootCode)
-            writeSectors(0, gpt.protectiveMbr)
-            writeSectors(1, gpt.primaryHeader)
-            writeSectors(2, gpt.primaryEntries)
-            writeSectors(totalBlocks - 33, gpt.backupEntries)
-            writeSectors(totalBlocks - 1, gpt.backupHeader)
+            tableRegions = listOf(
+                0L to gpt.protectiveMbr,
+                1L to gpt.primaryHeader,
+                2L to gpt.primaryEntries,
+                totalBlocks - 33 to gpt.backupEntries,
+                totalBlocks - 1 to gpt.backupHeader,
+            )
+            for ((sector, data) in tableRegions) {
+                writeSectors(sector, data)
+            }
 
             val readBack = readSector(0)
             if (readBack[510] != VentoyConstants.MBR_SIGNATURE_55 ||
@@ -393,6 +399,7 @@ class VentoyInstaller(
             VentoidFileLogger.log("install: writing MBR")
             try { Log.d(tag, "install: writing MBR") } catch (_: Exception) { }
             val mbr = buildMbr(layout, bootCode)
+            tableRegions = listOf(0L to mbr)
             writeSectors(0, mbr)
             val readBack = readSector(0)
             if (readBack[510] != VentoyConstants.MBR_SIGNATURE_55 || readBack[511] != VentoyConstants.MBR_SIGNATURE_AA) {
@@ -416,13 +423,13 @@ class VentoyInstaller(
         progress?.invoke("part1", 0, 1)
         VentoidFileLogger.log("install: formatting part1 exFAT label=${ExFatFormatter.VOLUME_LABEL}")
         try { Log.d(tag, "install: formatting part1 exFAT") } catch (_: Exception) { }
-        formatPart1ExFat(layout, progress)
+        formatPart1ExFat(layout)
         progress?.invoke("part1", 1, 1)
         val ventoyTotalSectors = VentoyConstants.VENTOY_SECTOR_NUM.toLong()
         progress?.invoke("ventoy", 0, ventoyTotalSectors)
         VentoidFileLogger.log("install: writing ventoy.disk.img at sector ${layout.part2StartSector}")
         try { Log.d(tag, "install: writing ventoy.disk.img at sector ${layout.part2StartSector}") } catch (_: Exception) { }
-        val ventoyChunkSectors = 256L
+        val ventoyChunkSectors = SectorWriter.CHUNK_SECTORS
         var ventoyWritten = 0L
         while (ventoyWritten < ventoyTotalSectors) {
             val chunk = minOf(ventoyChunkSectors, ventoyTotalSectors - ventoyWritten).toInt()
@@ -443,18 +450,67 @@ class VentoyInstaller(
             0,
             ventoyTotalSectors,
         )
+        VentoidFileLogger.log("install: final readback start")
+        progress?.invoke("verify", 0, 1)
+        val readback = FinalReadback(blockDevice)
+        for ((sector, data) in tableRegions) {
+            readback.verify(sector, data)
+        }
+        readback.verify(coreOffset, patchedCoreImg, coreBytes)
+        visitExFatRegions(layout) { sector, data ->
+            readback.verify(sector, data)
+        }
+        readback.verify(
+            layout.part2StartSector,
+            ventoyDiskImg,
+            VentoyConstants.VENTOY_EFI_PART_SIZE_BYTES,
+        ) { completed ->
+            if (completed < VentoyConstants.VENTOY_EFI_PART_SIZE_BYTES) {
+                progress?.invoke(
+                    "verify",
+                    completed.toLong(),
+                    VentoyConstants.VENTOY_EFI_PART_SIZE_BYTES.toLong(),
+                )
+            }
+        }
         VentoidFileLogger.log("install: done")
         try { Log.d(tag, "install: done") } catch (_: Exception) { }
     }
 
     /**
      * Format Part1 as Windows-compliant exFAT with volume label "Ventoy".
-     * Writes Main/Backup Boot Region (24 sectors), two FATs at sector 24, and root directory.
+     * Writes Main/Backup Boot Region (24 sectors), one FAT at sector 24, and root directory.
      */
     @Throws(IOException::class)
     private fun formatPart1ExFat(
         layout: VentoyLayout,
-        progress: ((step: String, current: Long, total: Long) -> Unit)?,
+    ) {
+        val part1Start = layout.part1StartSector
+        visitExFatRegions(layout) { sector, data ->
+            writeSectors(sector, data)
+            if (sector == part1Start) {
+                // Verify first sector of exFAT was written (guards against chunk/device truncation)
+                val part1FirstSector = readSector(part1Start)
+                val exfatSig = "EXFAT   ".toByteArray(Charsets.US_ASCII)
+                if (part1FirstSector.size < 512 ||
+                    !part1FirstSector.copyOfRange(3, 11).contentEquals(exfatSig) ||
+                    part1FirstSector[510] != 0x55.toByte() || part1FirstSector[511] != 0xAA.toByte()
+                ) {
+                    VentoidFileLogger.log("exFAT boot sector verification FAILED at sector $part1Start")
+                    throw IOException("exFAT boot sector write verification failed. Check USB connection.")
+                }
+                VentoidFileLogger.log("exFAT boot sector verification OK")
+            }
+        }
+    }
+
+    /**
+     * Deterministically enumerate every exFAT region in write order: main and backup
+     * boot regions, streamed 1 MiB FAT chunks, bitmap, upcase table, and root directory.
+     */
+    private fun visitExFatRegions(
+        layout: VentoyLayout,
+        consume: (Long, ByteArray) -> Unit,
     ) {
         val part1Start = layout.part1StartSector
         val part1Sectors = layout.part1SectorCount
@@ -467,20 +523,9 @@ class VentoyInstaller(
             fatLengthSectors = volumeLayout.fatLengthSectors,
             clusterHeapOffsetSectors = volumeLayout.clusterHeapOffsetSectors,
         )
-        writeSectors(part1Start, mainBoot)
-        // Verify first sector of exFAT was written (guards against chunk/device truncation)
-        val part1FirstSector = readSector(part1Start)
-        val exfatSig = "EXFAT   ".toByteArray(Charsets.US_ASCII)
-        if (part1FirstSector.size < 512 ||
-            !part1FirstSector.copyOfRange(3, 11).contentEquals(exfatSig) ||
-            part1FirstSector[510] != 0x55.toByte() || part1FirstSector[511] != 0xAA.toByte()
-        ) {
-            VentoidFileLogger.log("exFAT boot sector verification FAILED at sector $part1Start")
-            throw IOException("exFAT boot sector write verification failed. Check USB connection.")
-        }
-        VentoidFileLogger.log("exFAT boot sector verification OK")
+        consume(part1Start, mainBoot)
         val backupBoot = ExFatFormatter.buildBackupBootRegion(mainBoot)
-        writeSectors(part1Start + 12, backupBoot)
+        consume(part1Start + 12, backupBoot)
         // Stream the FAT in 1 MiB chunks: multi-TB data partitions need hundreds of
         // MiB of FAT, which must not be allocated as a single buffer on a phone.
         val fatChunkSectors = 2048
@@ -488,7 +533,7 @@ class VentoyInstaller(
         while (fatSector < volumeLayout.fatLengthSectors) {
             val count = minOf(fatChunkSectors, volumeLayout.fatLengthSectors - fatSector)
             val fatChunk = ExFatFormatter.buildFatRange(volumeLayout, fatSector, count)
-            writeSectors(part1Start + 24 + fatSector, fatChunk)
+            consume(part1Start + 24 + fatSector, fatChunk)
             fatSector += count
         }
         val bitmapOffset = volumeLayout.clusterHeapOffsetSectors +
@@ -499,13 +544,13 @@ class VentoyInstaller(
             (volumeLayout.rootDirFirstCluster - 2L) * spc
 
         val bitmap = ExFatFormatter.buildAllocationBitmap(spc, volumeLayout)
-        writeSectors(part1Start + bitmapOffset, bitmap)
+        consume(part1Start + bitmapOffset, bitmap)
 
         val upcase = ExFatFormatter.buildUpcaseTable(spc, volumeLayout.upcaseClusterCount)
-        writeSectors(part1Start + upcaseOffset, upcase)
+        consume(part1Start + upcaseOffset, upcase)
 
         val root = ExFatFormatter.buildRootDirectoryCluster(spc, volumeLayout)
-        writeSectors(part1Start + rootOffset, root)
+        consume(part1Start + rootOffset, root)
     }
 
     /** Read one sector (512 bytes) at the given block offset. Used for write verification. */
@@ -520,9 +565,7 @@ class VentoyInstaller(
         return arr
     }
 
-    /**
-     * Write exactly one sector (512 bytes) at the given block offset.
-     */
+    /** Write all of [data] starting at the given block offset. */
     @Throws(IOException::class)
     fun writeSectors(blockOffset: Long, data: ByteArray) {
         writeSectors(blockOffset, data, 0, data.size)
@@ -530,30 +573,12 @@ class VentoyInstaller(
 
     /**
      * Write [length] bytes from [data] starting at [dataOffset] to the device at [blockOffset] (in blocks).
-     * Length must be a multiple of block size.
-     * Chunk size 256 sectors (128KB) per write to reduce USB round-trips and speed up large writes.
+     * Length must be a multiple of block size. Delegates to the shared chunked writer, which
+     * validates the whole slice and writes at most 2 MiB per device call without copying.
      */
     @Throws(IOException::class)
     fun writeSectors(blockOffset: Long, data: ByteArray, dataOffset: Int, length: Int) {
-        require(length > 0 && length % blockSize == 0) {
-            "Length must be positive and multiple of blockSize ($blockSize)"
-        }
-        val chunkSectors = 256
-        val chunkBytes = blockSize * chunkSectors
-        var offset = blockOffset
-        var pos = dataOffset
-        var remaining = length
-        val buf = ByteBuffer.allocate(chunkBytes).order(ByteOrder.LITTLE_ENDIAN)
-        while (remaining > 0) {
-            val toWrite = minOf(chunkBytes, remaining)
-            buf.clear()
-            buf.put(data, pos, toWrite)
-            buf.flip()
-            blockDevice.write(offset, buf)
-            offset += toWrite / blockSize
-            pos += toWrite
-            remaining -= toWrite
-        }
+        blockDevice.writeSectorsChunked(blockOffset, data, dataOffset, length)
     }
 
     private fun buildGptHeader(

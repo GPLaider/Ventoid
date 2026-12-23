@@ -11,9 +11,10 @@ Ventoid turns an Android phone into a practical Ventoy-style USB preparation too
 
 It is built for offline Android OTG workflows, released on F-Droid, licensed as `GPL-3.0-only`, and includes no ads, no analytics, and no network dependency for normal use.
 
-For the difference between tagged releases and development changes, see the
-[changelog](CHANGELOG.md). Upcoming work and remaining release checks are tracked
-in the [roadmap](ROADMAP.md).
+The latest published release is Ventoid 0.4.2. The current source checkout is
+integrating libusboid and is source-only. For the difference between tagged
+releases and development changes, see the [changelog](CHANGELOG.md). Upcoming
+work and remaining release checks are tracked in the [roadmap](ROADMAP.md).
 
 | Drive setup and progress | Inspect and update |
 | --- | --- |
@@ -54,6 +55,10 @@ Ventoid writes to the selected USB drive. This can erase or overwrite existing d
 
 - Requires Android USB host / OTG support.
 - Requires a USB mass-storage device visible to Android.
+- The current source checkout uses libusboid with Android USB Host SCSI BOT
+  LUN 0. Ventoy still requires 512-byte logical sectors, and unsupported drives
+  stop before data is written.
+- No libusbcommunication native library or libaums dependency is included.
 - Some phones, USB-C hubs, card readers, or flash drives may behave differently.
 - Large ISO files require the exFAT data partition.
 - Bundled media includes the Ventoy Secure Boot chain; first boot on a Secure Boot PC may require a one-time MOK enrollment of the Ventoy certificate.
@@ -116,8 +121,17 @@ Successful and failed hardware combinations can be submitted with the [device co
 
 - Ship the Ventoy x86_64 Secure Boot chain (Rocky-signed shim + MOK manager) with pinned provenance
 - Verify bundled Secure Boot markers before writing
-- Validate reserved space before writing, sample written core/EFI sectors for
-  readback verification, and re-analyse the drive after installation
+- Validate reserved space before writing and require successful SCSI cache
+  synchronization before the first write. Unsupported drives stop before any
+  data write
+- Write in logical batches up to 2 MiB with adaptive bounded transfers. Each
+  batch writes, syncs, and reads back every byte
+- Stop on uncertain writes without automatic retry or rollback
+- Compare every intended written region byte for byte after the last batch,
+  independently of the batch readback. Earlier checks retain additional samples
+- Keep exFAT data untouched during updates and skip reserved sectors 2040 to
+  2047 entirely, checking them intact
+- Re-analyse the drive after installation
 - Show transfer speed and estimated remaining time while writing VTOYEFI
 - Keep one USB operation and its progress across screen rotation and app
   switching using a foreground service and progress notification. Notification
@@ -134,19 +148,26 @@ Successful and failed hardware combinations can be submitted with the [device co
 - No network dependency
 - `GPL-3.0-only` source code
 
-Image listing identifies supported filename extensions; it does not prove that
-an image boots. Sampled readback can miss damage between samples. QEMU checks
-reach the Ventoy 1.1.19 menu under both BIOS and UEFI for fresh and updated
-MBR/GPT layouts (plus CorePure64 BIOS and Memtest86+ UEFI guest ISO boots,
-including the F-Droid source-rebuilt VTOYEFI image); Secure Boot enforcement
-and physical Android OTG workflows still need separate verification.
+Image listing identifies supported filename extensions and does not prove that
+an image boots. Existing QEMU checks for Ventoy 1.1.19 reach the menu under BIOS
+and UEFI for fresh and updated MBR/GPT layouts, plus CorePure64 BIOS and
+Memtest86+ UEFI guest ISO boots and the F-Droid source-rebuilt VTOYEFI image.
+Those previous checks do not validate the current libusboid source integration.
+Secure Boot enforcement and physical Android OTG workflows still need separate
+verification. Readback, synchronization, and final byte comparison do not
+guarantee against later data loss or fake-capacity drives.
 
 The UI and operation-lifetime improvements above are included in
 [Ventoid 0.4.1](https://github.com/GPLaider/Ventoid/releases/tag/v0.4.1)
 (versionCode 17). F-Droid updates follow its separate review and build schedule.
 
-The 0.4.2 source checkout adds a searchable exFAT image list. Open **Browse images**
-after inspecting a drive to see paths, sizes, and any scan limit notice.
+Ventoid 0.4.2 adds a searchable exFAT image list. Open **Browse images** after
+inspecting a drive to see paths, sizes, and any scan limit notice.
+
+The current source checkout integrates libusboid after 0.4.2. That work is
+source-only and is not part of the published 0.4.2 release. See
+[vendor/libusboid/VENDOR.md](vendor/libusboid/VENDOR.md) for vendored source
+provenance and verification commands.
 
 ## Install
 
@@ -179,6 +200,7 @@ Ventoid focuses on Android OTG workflows for preparing Ventoy-style USB media fr
 - Minimum Android SDK: 21
 - Target Android SDK: 35
 - License: `GPL-3.0-only`
+- Vendored libusboid provenance: [vendor/libusboid/VENDOR.md](vendor/libusboid/VENDOR.md)
 
 ## Key Source Files
 
@@ -212,7 +234,7 @@ Ventoid should be verifiable by anyone. You can open the project in Android Stud
 On Windows, run these commands from the repository root:
 
 ```powershell
-.\gradlew.bat :app:testDebugUnitTest
+.\gradlew.bat :app:testDebugUnitTest :libusboid-core:test :libusboid-android:testDebugUnitTest
 .\gradlew.bat :app:assembleDebug
 ```
 
@@ -225,7 +247,7 @@ For a release build on Windows:
 On Linux or macOS:
 
 ```bash
-./gradlew :app:testDebugUnitTest
+./gradlew :app:testDebugUnitTest :libusboid-core:test :libusboid-android:testDebugUnitTest
 ./gradlew :app:assembleDebug
 ```
 

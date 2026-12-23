@@ -1,6 +1,5 @@
 package com.ventoid.app.usb
 
-import me.jahnen.libaums.core.driver.BlockDeviceDriver
 import java.io.IOException
 import java.nio.ByteBuffer
 

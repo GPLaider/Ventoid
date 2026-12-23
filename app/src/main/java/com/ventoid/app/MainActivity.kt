@@ -113,7 +113,6 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         configureSystemBars()
         setContentView(R.layout.activity_main)
-        UsbMassStorageHelper.ensureLibusbRegistered()
         applySystemBarInsets()
 
         spinnerUsb = findViewById(R.id.spinner_usb)

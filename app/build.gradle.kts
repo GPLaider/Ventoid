@@ -95,11 +95,33 @@ dependencies {
     implementation(libs.core.ktx)
     implementation(libs.kotlin.stdlib.jdk8)
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.libaums.core)
-    implementation(libs.libaums.libusbcommunication)
+    implementation(project(":libusboid-android"))
 
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.test.core)
     androidTestImplementation(libs.test.core)
     androidTestImplementation(libs.test.runner)
+}
+
+val fakeUsbSourceDir = layout.buildDirectory.dir("generated/test/usb")
+
+val syncFakeUsbStoragePipe by tasks.registering(Sync::class) {
+    from(
+        rootProject.layout.projectDirectory.file(
+            "vendor/libusboid/libusboid-core/src/test/kotlin/io/github/gplaider/libusboid/FakeUsbStoragePipe.kt",
+        ),
+    )
+    into(fakeUsbSourceDir)
+}
+
+android.sourceSets.getByName("test").java.srcDir(fakeUsbSourceDir)
+
+// Kotlin compilation can run without AGP's unit-test preBuild.
+tasks.matching { it.name.contains("UnitTest") }.configureEach {
+    dependsOn(syncFakeUsbStoragePipe)
+}
+
+// Kotlin common metadata lacks an Android build type, so pick release to avoid debug/release ambiguity.
+configurations.matching { it.name == "implementationDependenciesMetadata" }.configureEach {
+    attributes.attribute(com.android.build.api.attributes.BuildTypeAttr.ATTRIBUTE, objects.named(com.android.build.api.attributes.BuildTypeAttr::class.java, "release"))
 }

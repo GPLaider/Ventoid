@@ -4,7 +4,24 @@ Tagged releases and the entries below distinguish published behavior from change
 available only in a source checkout. GitHub and F-Droid builds use separate
 signing identities.
 
-## Unreleased — 0.4.2
+## Unreleased
+
+Source-only changes. The latest published release remains 0.4.2.
+
+- Integrate libusboid for Android USB Host SCSI BOT LUN 0 access. Ventoy still
+  requires 512-byte logical sectors. No libusbcommunication native library or
+  libaums dependency is included.
+- Require successful SCSI cache synchronization before the first write.
+  Unsupported drives stop before data is written.
+- Write in logical batches up to 2 MiB with adaptive bounded transfers. Each
+  batch writes, syncs, and reads back every byte. Stop on uncertain writes
+  without automatic retry or rollback.
+- After the last batch, independently compare every intended written region
+  byte for byte. Earlier checks retain additional existing samples.
+- Keep exFAT data untouched during updates and skip reserved sectors 2040 to
+  2047 entirely, checking them intact.
+
+## 0.4.2
 
 - Update the bundled Ventoy payload from 1.1.18 to 1.1.19 using the
   checksum-verified official Linux release. Refresh `boot.img`, `core.img`,

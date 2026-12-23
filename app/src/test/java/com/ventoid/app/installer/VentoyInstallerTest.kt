@@ -1,7 +1,8 @@
 package com.ventoid.app.installer
 
 import com.ventoid.app.MemoryBlockDeviceDriver
-import me.jahnen.libaums.core.driver.BlockDeviceDriver
+import com.ventoid.app.usb.BlockDeviceDriver
+import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -104,7 +105,6 @@ class VentoyInstallerTest {
         val driver = object : BlockDeviceDriver {
             override val blockSize = VentoyConstants.SECTOR_SIZE
             override val blocks = diskSectors
-            override fun init() = Unit
             override fun read(deviceOffset: Long, buffer: ByteBuffer) = error("not used")
             override fun write(deviceOffset: Long, buffer: ByteBuffer) = error("not used")
         }
@@ -241,7 +241,6 @@ class VentoyInstallerTest {
         val driver = object : BlockDeviceDriver {
             override val blockSize = 512
             override val blocks = diskSectors
-            override fun init() = Unit
             override fun read(deviceOffset: Long, buffer: ByteBuffer) = error("not used")
             override fun write(deviceOffset: Long, buffer: ByteBuffer) = error("not used")
         }
@@ -464,15 +463,35 @@ class VentoyInstallerTest {
 
     @Test
     fun `writeSectors writes data larger than one chunk`() {
-        val driver = MemoryBlockDeviceDriver(4L * 1024 * 1024, 512)
+        val driver = MemoryBlockDeviceDriver(6L * 1024 * 1024, 512)
         val installer = VentoyInstaller(driver)
-        val data = ByteArray(300 * 512) { index -> (index % 251).toByte() }
+        val length = 5_000 * 512
+        val dataOffset = 3 * 512
+        val source = ByteArray(dataOffset + length) { index -> (index % 251).toByte() }
+        val data = source.copyOfRange(dataOffset, dataOffset + length)
+        val startBlock = 4L
+        val sectors = (length / 512).toLong()
+        val before = ByteArray(512) { 0x5A.toByte() }
+        val after = ByteArray(512) { 0xA5.toByte() }
+        installer.writeSectors(startBlock - 1, before)
+        installer.writeSectors(startBlock + sectors, after)
 
-        installer.writeSectors(blockOffset = 2, data = data)
+        installer.writeSectors(
+            blockOffset = startBlock,
+            data = source,
+            dataOffset = dataOffset,
+            length = length,
+        )
 
-        val readBack = ByteArray(data.size)
-        driver.read(2, java.nio.ByteBuffer.wrap(readBack))
-        assertEquals(data.toList(), readBack.toList())
+        val readBack = ByteArray(length)
+        driver.read(startBlock, java.nio.ByteBuffer.wrap(readBack))
+        assertArrayEquals(data, readBack)
+        val beforeBack = ByteArray(512)
+        val afterBack = ByteArray(512)
+        driver.read(startBlock - 1, java.nio.ByteBuffer.wrap(beforeBack))
+        driver.read(startBlock + sectors, java.nio.ByteBuffer.wrap(afterBack))
+        assertArrayEquals(before, beforeBack)
+        assertArrayEquals(after, afterBack)
     }
 
     @Test
@@ -580,8 +599,6 @@ class VentoyInstallerTest {
         override val blocks: Long
             get() = delegate.blocks
 
-        override fun init() = delegate.init()
-
         override fun read(deviceOffset: Long, buffer: ByteBuffer) {
             delegate.read(deviceOffset, buffer)
         }
@@ -601,8 +618,6 @@ class VentoyInstallerTest {
 
         val writtenSectorCount: Int
             get() = sectors.size
-
-        override fun init() = Unit
 
         override fun read(deviceOffset: Long, buffer: ByteBuffer) {
             var offset = deviceOffset

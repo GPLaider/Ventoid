@@ -1,7 +1,7 @@
 package com.ventoid.app.inspect
 
 import com.ventoid.app.installer.VentoyConstants
-import me.jahnen.libaums.core.driver.BlockDeviceDriver
+import com.ventoid.app.usb.BlockDeviceDriver
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
