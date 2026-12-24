@@ -1,7 +1,7 @@
 package com.ventoid.app.installer
 
 import com.ventoid.app.MemoryBlockDeviceDriver
-import me.jahnen.libaums.core.driver.BlockDeviceDriver
+import com.ventoid.app.usb.BlockDeviceDriver
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test

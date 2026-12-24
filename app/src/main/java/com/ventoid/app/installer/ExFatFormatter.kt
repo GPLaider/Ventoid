@@ -252,7 +252,7 @@ object ExFatFormatter {
         return sum
     }
 
-    fun buildUpcaseTableData(): ByteArray {
+    private fun buildUpcaseTableDataUncached(): ByteArray {
         val table = ByteArray(65_536 * 2)
         val le = ByteBuffer.wrap(table).order(ByteOrder.LITTLE_ENDIAN)
         for (codePoint in 0..0xFFFF) {
@@ -262,6 +262,12 @@ object ExFatFormatter {
         }
         return table
     }
+
+    private val upcaseTableDataCache: ByteArray by lazy { buildUpcaseTableDataUncached() }
+
+    private val upcaseTableChecksum: Int by lazy { tableChecksum(upcaseTableDataCache) }
+
+    fun buildUpcaseTableData(): ByteArray = upcaseTableDataCache.copyOf()
 
     fun buildAllocationBitmap(sectorsPerCluster: Int, volumeLayout: VolumeLayout): ByteArray {
         val clusterBytes = sectorsPerCluster * SECTOR_SIZE
@@ -280,7 +286,7 @@ object ExFatFormatter {
     fun buildUpcaseTable(sectorsPerCluster: Int, clusterCount: Int): ByteArray {
         val clusterBytes = sectorsPerCluster * SECTOR_SIZE
         val table = ByteArray(clusterBytes * clusterCount)
-        buildUpcaseTableData().copyInto(table, 0)
+        upcaseTableDataCache.copyInto(table, 0)
         return table
     }
 
@@ -291,7 +297,7 @@ object ExFatFormatter {
         val clusterBytes = sectorsPerCluster * SECTOR_SIZE
         val root = ByteArray(clusterBytes)
         val le = ByteBuffer.wrap(root).order(ByteOrder.LITTLE_ENDIAN)
-        val upcaseChecksum = tableChecksum(buildUpcaseTableData())
+        val upcaseChecksum = upcaseTableChecksum
 
         root[0] = 0x81.toByte()
         root[1] = 0.toByte()

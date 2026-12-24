@@ -43,7 +43,7 @@ jobs:
         run: ./scripts/Test-AutomationScripts.ps1
 
       - name: Verify Android build and lint
-        run: ./gradlew :app:lintRelease :app:testDebugUnitTest :app:assembleRelease :app:bundleRelease
+        run: ./gradlew :libusboid-core:test :libusboid-android:testDebugUnitTest :libusboid-android:lintRelease :app:lintRelease :app:testDebugUnitTest :app:assembleRelease :app:bundleRelease
 
   android-ui:
     runs-on: ubuntu-latest

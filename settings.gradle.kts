@@ -14,4 +14,7 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Ventoid"
-include(":app")
+include(":app", ":libusboid-core", ":libusboid-android")
+
+project(":libusboid-core").projectDir = file("vendor/libusboid/libusboid-core")
+project(":libusboid-android").projectDir = file("vendor/libusboid/libusboid-android")
