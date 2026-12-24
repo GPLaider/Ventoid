@@ -104,6 +104,7 @@
     <string name="install_success">USB prepared. Next: remount the drive, then copy ISO files with Android Files or another file manager.</string>
     <string name="install_failed_with_reason">USB preparation failed. Check the log, reconnect the drive if this happened during writing, then try again. Detail: %1$s</string>
     <string name="unexpected_error_with_reason">Unexpected error during USB preparation: %1$s</string>
+    <string name="cache_sync_unsupported_reason">This drive rejected the SCSI cache flush command (SYNCHRONIZE CACHE), so Ventoid cannot confirm that data reaches the drive safely. Nothing was written. Try a different USB drive or OTG adapter.</string>
     <string name="write_protect_tip">Ventoid does not enable write protection. If the drive shows as read-only on a PC, check the hardware lock switch first, then clear the readonly flag with diskpart, or test with another USB port or device.</string>
     <string name="partition_scheme_log">Using %1$s partition scheme.</string>
     <string name="reserved_space_log">Reserving %1$d GiB at the end of the drive.</string>

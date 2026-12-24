@@ -1,7 +1,5 @@
 package com.ventoid.app.usb
 
-import io.github.gplaider.libusboid.BulkOnlyConstants
-import io.github.gplaider.libusboid.Scsi
 import io.github.gplaider.libusboid.ScsiBlockDevice
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -10,8 +8,10 @@ import java.nio.ByteBuffer
  * [BlockDeviceDriver] over an initialized libusboid [ScsiBlockDevice].
  * The factory owns initialization and the session owns closing the disk.
  * Requests are chunked to the disk's verified write limit; writes use only the
- * verified batch path. A one-time SYNCHRONIZE CACHE preflight runs before the
- * first nonempty write so an unsupported drive fails before any data is written.
+ * verified batch path. A one-time cache-sync preflight runs before the first
+ * nonempty write so a drive that rejects SYNCHRONIZE CACHE fails with
+ * [io.github.gplaider.libusboid.CacheSyncUnsupportedException] before any data
+ * is written.
  */
 internal class LibusboidBlockDevice(
     private val disk: ScsiBlockDevice,
@@ -53,34 +53,13 @@ internal class LibusboidBlockDevice(
     private fun failedState(): IOException = IOException("Block device is in a failed state")
 
     /**
-     * Requires an explicit, successful cache sync before the first write, because
-     * verified writes synchronize after overwriting data and cannot tolerate an
-     * unsupported command at that point.
+     * Requires a successful cache sync before the first write, because verified
+     * writes synchronize after overwriting data and cannot tolerate a rejected
+     * command at that point. libusboid performs the 16-to-10 command fallback
+     * and throws CacheSyncUnsupportedException without touching the media.
      */
     private fun verifyCacheSyncSupport() {
-        if (blocks >= 0x1_0000_0000L) {
-            val result = disk.execute(Scsi.synchronizeCache16(), null, 0, false)
-            if (result.passed && result.residue == 0L) return
-            val sense = result.parsedSense
-            val fallbackAllowed = result.cswStatus == BulkOnlyConstants.CSW_STATUS_FAILED &&
-                result.residue == 0L && sense != null &&
-                (sense.responseCode == 0x70 || sense.responseCode == 0x72) &&
-                sense.senseKey == 5 && sense.additionalSenseCode == 0x20 &&
-                sense.additionalSenseQualifier == 0
-            if (!fallbackAllowed) {
-                throw IOException(
-                    "SYNCHRONIZE CACHE (16) failed before write: status=${result.cswStatus}, " +
-                        "residue=${result.residue}, sense=$sense",
-                )
-            }
-        }
-        val result = disk.execute(Scsi.synchronizeCache10(), null, 0, false)
-        if (!result.passed || result.residue != 0L) {
-            throw IOException(
-                "SYNCHRONIZE CACHE (10) failed before write: status=${result.cswStatus}, " +
-                    "residue=${result.residue}, sense=${result.parsedSense}",
-            )
-        }
+        disk.requireCacheSyncSupported()
     }
 
     @Throws(IOException::class)

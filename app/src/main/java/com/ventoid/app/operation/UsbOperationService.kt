@@ -32,6 +32,7 @@ import com.ventoid.app.inspect.DriveReport
 import com.ventoid.app.usb.ConnectedBlockDevice
 import com.ventoid.app.usb.UsbMassStorageHelper
 import com.ventoid.app.util.VentoidFileLogger
+import io.github.gplaider.libusboid.CacheSyncUnsupportedException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -179,7 +180,7 @@ class UsbOperationService : Service() {
                             UsbAction.INSPECT -> R.string.inspect_failed_with_reason
                             UsbAction.UPDATE -> R.string.update_failed_with_reason
                             else -> R.string.install_failed_with_reason
-                        }, listOf(error.message ?: error.javaClass.simpleName),
+                        }, listOf(failureDetail(error)),
                     ), failed = true,
                 )
                 capacity != null -> UsbOperationStore.awaitConfirmation(id, capacity!!)
@@ -195,6 +196,19 @@ class UsbOperationService : Service() {
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun failureDetail(error: Throwable): String {
+        var current: Throwable? = error
+        var depth = 0
+        while (current != null && depth < 8) {
+            if (current is CacheSyncUnsupportedException) {
+                return getString(R.string.cache_sync_unsupported_reason)
+            }
+            current = current.cause
+            depth++
+        }
+        return error.message ?: error.javaClass.simpleName
     }
 
     private fun ensureDevicePresent(id: Long, request: UsbRequest): com.ventoid.app.usb.UsbDeviceItem {
