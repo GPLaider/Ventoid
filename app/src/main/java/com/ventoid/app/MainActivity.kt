@@ -60,6 +60,8 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val PREVIEW_IMAGE_COUNT = 5
         private const val SAVE_DIAGNOSTIC = 41
+        @Volatile
+        private var cachedSecureBootSupport: InstallerAssets.SecureBootSupport? = null
     }
 
     private lateinit var spinnerUsb: Spinner
@@ -241,26 +243,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshSecureBootStatus() {
+        cachedSecureBootSupport?.let { cached ->
+            renderSecureBootSupport(cached)
+            return
+        }
         textSecureBootStatus.text = getString(R.string.secure_boot_checking)
         scope.launch {
             runCatching {
-                withContext(Dispatchers.IO) { InstallerAssets.inspectSecureBootSupport(assets) }
+                withContext(Dispatchers.IO) { InstallerAssets.inspectSecureBootSupport(applicationContext.assets) }
             }.onSuccess { support ->
+                cachedSecureBootSupport = support
                 if (!isDestroyed) {
-                    if (support.supported) {
-                        textSecureBootStatus.text = getString(R.string.secure_boot_verified)
-                        textSecureBootStatus.setTextColor(
-                            ContextCompat.getColor(this@MainActivity, R.color.ventoid_text_secondary)
-                        )
-                    } else {
-                        textSecureBootStatus.text = getString(
-                            R.string.secure_boot_missing,
-                            support.missingMarkers.joinToString()
-                        )
-                        textSecureBootStatus.setTextColor(
-                            ContextCompat.getColor(this@MainActivity, R.color.ventoid_warning)
-                        )
-                    }
+                    renderSecureBootSupport(support)
                 }
             }.onFailure { error ->
                 if (!isDestroyed) {
@@ -273,6 +267,23 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
             }
+        }
+    }
+
+    private fun renderSecureBootSupport(support: InstallerAssets.SecureBootSupport) {
+        if (support.supported) {
+            textSecureBootStatus.text = getString(R.string.secure_boot_verified)
+            textSecureBootStatus.setTextColor(
+                ContextCompat.getColor(this, R.color.ventoid_text_secondary)
+            )
+        } else {
+            textSecureBootStatus.text = getString(
+                R.string.secure_boot_missing,
+                support.missingMarkers.joinToString()
+            )
+            textSecureBootStatus.setTextColor(
+                ContextCompat.getColor(this, R.color.ventoid_warning)
+            )
         }
     }
 
