@@ -13,14 +13,14 @@ POLLUTION = ("PSPath", "System.Management", "{:value=>", "ReadCount")
 class Args(argparse.Namespace):
     meta: Path = Path()
     app_id: str = ""
-    max_bytes: int = 20000
+    max_bytes: int = 32768
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     _ = ap.add_argument("--meta", required=True, type=Path, help="Path to metadata yml")
     _ = ap.add_argument("--app-id", default="")
-    _ = ap.add_argument("--max-bytes", type=int, default=20000)
+    _ = ap.add_argument("--max-bytes", type=int, default=32768)
     args = ap.parse_args(namespace=Args())
 
     path = args.meta
