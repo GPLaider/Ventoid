@@ -2,6 +2,7 @@ package com.ventoid.app.install
 
 import android.content.res.AssetManager
 import java.io.IOException
+import java.io.InputStream
 import java.security.MessageDigest
 import java.util.Locale
 
@@ -19,7 +20,15 @@ data class InstallerAssets(
             get() = missingMarkers.isEmpty()
     }
 
+    private class MarkerPattern(
+        val name: String,
+        val ascii: ByteArray,
+        val utf16Le: ByteArray,
+    )
+
     companion object {
+        private const val VENTOY_DISK_ASSET_PATH = "ventoy/ventoy.disk.img"
+        private const val STREAM_CHUNK_SIZE = 64 * 1024
         private const val ventoyDigestAssetPath = "ventoy/ventoy.disk.img.sha256"
         private val requiredDigests = mapOf(
             "boot/boot.img" to "B57001CEA0D773ECAFBB81C6F96D1FF81B5C93DA3EB10F1B28F52195A382DA2D",
@@ -34,6 +43,16 @@ data class InstallerAssets(
             "mmx64.efi",
             "grubx64_real.efi",
         )
+        private val secureBootPatterns = secureBootMarkers.map { marker ->
+            MarkerPattern(
+                name = marker,
+                ascii = marker.toByteArray(Charsets.US_ASCII),
+                utf16Le = marker.toByteArray(Charsets.UTF_16LE),
+            )
+        }
+        private val maxMarkerPatternLength = secureBootPatterns.maxOf {
+            maxOf(it.ascii.size, it.utf16Le.size)
+        }
 
         @Throws(IOException::class)
         fun load(assetManager: AssetManager): InstallerAssets {
@@ -46,12 +65,12 @@ data class InstallerAssets(
 
             val bootImg = assetManager.open("boot/boot.img").use { it.readBytes() }
             val coreImg = assetManager.open("boot/core.img").use { it.readBytes() }
-            val ventoyDiskImg = assetManager.open("ventoy/ventoy.disk.img").use { it.readBytes() }
+            val ventoyDiskImg = assetManager.open(VENTOY_DISK_ASSET_PATH).use { it.readBytes() }
             val expectedVentoyDigest = loadVentoyDigest(assetManager)
 
             verifyDigest("boot/boot.img", bootImg)
             verifyDigest("boot/core.img", coreImg)
-            verifyDigest("ventoy/ventoy.disk.img", ventoyDiskImg, expectedVentoyDigest)
+            verifyDigest(VENTOY_DISK_ASSET_PATH, ventoyDiskImg, expectedVentoyDigest)
             val secureBootSupport = detectSecureBootSupport(ventoyDiskImg)
 
             return InstallerAssets(
@@ -64,9 +83,77 @@ data class InstallerAssets(
 
         @Throws(IOException::class)
         fun inspectSecureBootSupport(assetManager: AssetManager): SecureBootSupport {
-            val ventoyDiskImg = assetManager.open("ventoy/ventoy.disk.img").use { it.readBytes() }
-            verifyDigest("ventoy/ventoy.disk.img", ventoyDiskImg, loadVentoyDigest(assetManager))
-            return detectSecureBootSupport(ventoyDiskImg)
+            val expectedDigest = loadVentoyDigest(assetManager)
+            return assetManager.open(VENTOY_DISK_ASSET_PATH).use { stream ->
+                inspectSecureBootSupport(stream, expectedDigest)
+            }
+        }
+
+        @Throws(IOException::class)
+        internal fun inspectSecureBootSupport(
+            input: InputStream,
+            expectedDigest: String,
+            chunkSize: Int = STREAM_CHUNK_SIZE,
+        ): SecureBootSupport {
+            require(chunkSize > 0) { "chunkSize must be positive: $chunkSize" }
+            val digest = MessageDigest.getInstance("SHA-256")
+            val overlapSize = (maxMarkerPatternLength - 1).coerceAtLeast(0)
+            val window = ByteArray(overlapSize + chunkSize)
+            val found = BooleanArray(secureBootPatterns.size)
+            var remaining = secureBootPatterns.size
+            var carry = 0
+
+            while (true) {
+                val read = input.read(window, carry, chunkSize)
+                if (read < 0) break
+                if (read == 0) continue
+
+                digest.update(window, carry, read)
+                val windowLength = carry + read
+                if (remaining > 0) {
+                    for (index in secureBootPatterns.indices) {
+                        if (!found[index]) {
+                            val pattern = secureBootPatterns[index]
+                            if (indexOf(window, windowLength, pattern.ascii) >= 0 ||
+                                indexOf(window, windowLength, pattern.utf16Le) >= 0
+                            ) {
+                                found[index] = true
+                                remaining--
+                            }
+                        }
+                    }
+                    if (remaining > 0 && overlapSize > 0) {
+                        val nextCarry = minOf(windowLength, overlapSize)
+                        System.arraycopy(window, windowLength - nextCarry, window, 0, nextCarry)
+                        carry = nextCarry
+                    } else {
+                        carry = 0
+                    }
+                }
+            }
+
+            val actual = formatDigest(digest.digest())
+            if (!actual.equals(expectedDigest, ignoreCase = true)) {
+                throw IOException(
+                    "Asset integrity check failed for $VENTOY_DISK_ASSET_PATH. " +
+                        "Expected SHA-256 $expectedDigest but found $actual."
+                )
+            }
+
+            val verified = mutableListOf<String>()
+            val missing = mutableListOf<String>()
+            for (index in secureBootPatterns.indices) {
+                if (found[index]) {
+                    verified += secureBootPatterns[index].name
+                } else {
+                    missing += secureBootPatterns[index].name
+                }
+            }
+
+            return SecureBootSupport(
+                verifiedMarkers = verified,
+                missingMarkers = missing,
+            )
         }
 
         internal fun verifyDigest(path: String, bytes: ByteArray) {
@@ -86,7 +173,10 @@ data class InstallerAssets(
         }
 
         internal fun sha256(bytes: ByteArray): String {
-            val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+            return formatDigest(MessageDigest.getInstance("SHA-256").digest(bytes))
+        }
+
+        private fun formatDigest(digest: ByteArray): String {
             return digest.joinToString(separator = "") { byte ->
                 "%02x".format(Locale.US, byte)
             }.uppercase(Locale.US)
@@ -111,11 +201,13 @@ data class InstallerAssets(
             val verified = mutableListOf<String>()
             val missing = mutableListOf<String>()
 
-            for (marker in secureBootMarkers) {
-                if (containsAsciiOrUtf16(bytes, marker)) {
-                    verified += marker
+            for (pattern in secureBootPatterns) {
+                if (indexOf(bytes, bytes.size, pattern.ascii) >= 0 ||
+                    indexOf(bytes, bytes.size, pattern.utf16Le) >= 0
+                ) {
+                    verified += pattern.name
                 } else {
-                    missing += marker
+                    missing += pattern.name
                 }
             }
 
@@ -125,16 +217,11 @@ data class InstallerAssets(
             )
         }
 
-        private fun containsAsciiOrUtf16(bytes: ByteArray, needle: String): Boolean {
-            return indexOf(bytes, needle.toByteArray(Charsets.US_ASCII)) >= 0 ||
-                indexOf(bytes, needle.toByteArray(Charsets.UTF_16LE)) >= 0
-        }
-
-        private fun indexOf(haystack: ByteArray, needle: ByteArray): Int {
-            if (needle.isEmpty() || haystack.size < needle.size) {
+        private fun indexOf(haystack: ByteArray, haystackLength: Int, needle: ByteArray): Int {
+            if (needle.isEmpty() || haystackLength < needle.size) {
                 return -1
             }
-            val last = haystack.size - needle.size
+            val last = haystackLength - needle.size
             for (index in 0..last) {
                 var matched = true
                 for (offset in needle.indices) {

@@ -71,8 +71,12 @@ class InstallerAssetsTest {
 
     @Test
     fun `detectSecureBootSupport reports support on real bundled ventoy disk image`() {
-        val imageBytes = resolveBundledVentoyImageBytes()
-        val support = InstallerAssets.detectSecureBootSupport(imageBytes)
+        val imageFile = resolveBundledVentoyAsset("ventoy.disk.img")
+        val digestFile = resolveBundledVentoyAsset("ventoy.disk.img.sha256")
+        val expectedDigest = InstallerAssets.parseDigestFile(digestFile.readText())
+        val support = imageFile.inputStream().use { stream ->
+            InstallerAssets.inspectSecureBootSupport(stream, expectedDigest)
+        }
 
         assertTrue(
             support.supported,
@@ -85,18 +89,57 @@ class InstallerAssetsTest {
         assertTrue(support.missingMarkers.isEmpty())
     }
 
-    private fun resolveBundledVentoyImageBytes(): ByteArray {
+    @Test
+    fun `inspectSecureBootSupport streams across chunk boundaries and verifies digest`() {
+        val payload = ByteArray(11) { 0x55 } +
+            "BOOTX64.EFI".toByteArray(Charsets.US_ASCII) +
+            ByteArray(9) { 0x00 } +
+            "fbx64.efi".toByteArray(Charsets.UTF_16LE) +
+            ByteArray(13) { 0x22 } +
+            "mmx64.efi".toByteArray(Charsets.UTF_16LE) +
+            ByteArray(5) { 0x11 } +
+            "grubx64_real.efi".toByteArray(Charsets.UTF_16LE) +
+            ByteArray(17) { 0x77 }
+        val expectedDigest = InstallerAssets.sha256(payload)
+
+        val support = InstallerAssets.inspectSecureBootSupport(
+            input = payload.inputStream(),
+            expectedDigest = expectedDigest,
+            chunkSize = 7,
+        )
+
+        assertTrue(support.supported)
+        assertEquals(
+            listOf("BOOTX64.EFI", "fbx64.efi", "mmx64.efi", "grubx64_real.efi"),
+            support.verifiedMarkers
+        )
+        assertTrue(support.missingMarkers.isEmpty())
+    }
+
+    @Test
+    fun `inspectSecureBootSupport rejects digest mismatch when streaming`() {
+        val payload = "BOOTX64.EFI".toByteArray(Charsets.US_ASCII)
+
+        assertThrows(IOException::class.java) {
+            InstallerAssets.inspectSecureBootSupport(
+                input = payload.inputStream(),
+                expectedDigest = "0".repeat(64),
+                chunkSize = 4,
+            )
+        }
+    }
+
+    private fun resolveBundledVentoyAsset(fileName: String): java.io.File {
         val candidates = listOf(
             // Running from :app unit tests: cwd is typically app/
-            java.io.File("src/main/assets/ventoy/ventoy.disk.img"),
-            java.io.File("app/src/main/assets/ventoy/ventoy.disk.img"),
-            java.io.File("../app/src/main/assets/ventoy/ventoy.disk.img"),
+            java.io.File("src/main/assets/ventoy/$fileName"),
+            java.io.File("app/src/main/assets/ventoy/$fileName"),
+            java.io.File("../app/src/main/assets/ventoy/$fileName"),
         )
-        val file = candidates.firstOrNull { it.isFile }
+        return candidates.firstOrNull { it.isFile }
             ?: error(
-                "Could not locate bundled ventoy.disk.img for Secure Boot test. " +
+                "Could not locate bundled $fileName for Secure Boot test. " +
                     "Tried: ${candidates.map { it.absolutePath }}"
             )
-        return file.readBytes()
     }
 }
