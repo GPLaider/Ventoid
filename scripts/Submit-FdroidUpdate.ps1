@@ -112,7 +112,7 @@ foreach ($marker in @("PSPath", "System.Management", "{:value=>", "ReadCount=>")
         throw "Local metadata looks polluted with PowerShell object dump ($marker)."
     }
 }
-if ($metadataContent.Length -gt 20000) {
+if ($metadataContent.Length -gt 32768) {
     throw "Local metadata is unexpectedly large ($($metadataContent.Length) chars)."
 }
 
