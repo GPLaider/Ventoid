@@ -1,7 +1,7 @@
 # Vendored libusboid
 
 Ventoid vendors libusboid from GPLaider at revision
-[`ca05f28ea5cdc48ee6e232d873a6a3f15985f175`](https://github.com/GPLaider/libusboid/tree/ca05f28ea5cdc48ee6e232d873a6a3f15985f175).
+[`273832e717576467fa910adf313d706e7d604907`](https://github.com/GPLaider/libusboid/tree/273832e717576467fa910adf313d706e7d604907).
 
 ## License
 
@@ -26,7 +26,7 @@ compare both module source trees:
 
 ```sh
 git clone https://github.com/GPLaider/libusboid.git /tmp/libusboid-upstream
-git -C /tmp/libusboid-upstream checkout ca05f28ea5cdc48ee6e232d873a6a3f15985f175
+git -C /tmp/libusboid-upstream checkout 273832e717576467fa910adf313d706e7d604907
 git diff --no-index -- /tmp/libusboid-upstream/libusboid-core/src vendor/libusboid/libusboid-core/src
 git diff --no-index -- /tmp/libusboid-upstream/libusboid-android/src vendor/libusboid/libusboid-android/src
 ```

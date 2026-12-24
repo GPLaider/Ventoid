@@ -1176,6 +1176,31 @@ class ScsiBlockDevice(
         }
     }
 
+    /**
+     * Requires a successful full-device SYNCHRONIZE CACHE before the first
+     * verified write. A verified write synchronizes only after overwriting
+     * data, so a drive that rejects the command would fail too late. Call this
+     * once on a fresh handle before writing any data.
+     *
+     * On devices that use 16-byte commands, an explicit invalid-opcode reply to
+     * SYNCHRONIZE CACHE (16) falls back to SYNCHRONIZE CACHE (10).
+     *
+     * @throws CacheSyncUnsupportedException if the drive rejects the command.
+     * @throws IOException if the transport itself fails.
+     */
+    fun requireCacheSyncSupported() {
+        requireReadyForIo()
+        requireWritable()
+        try {
+            synchronizeAll()
+        } catch (error: ScsiCommandException) {
+            throw CacheSyncUnsupportedException(
+                "The drive rejected SCSI SYNCHRONIZE CACHE, so verified writes cannot be confirmed",
+                error,
+            )
+        }
+    }
+
     override fun execute(
         commandBlock: ByteArray,
         data: ByteArray?,

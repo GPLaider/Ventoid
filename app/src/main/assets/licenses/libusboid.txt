@@ -1,6 +1,6 @@
 libusboid
 Copyright (c) 2026 GPLaider
-Upstream: https://github.com/GPLaider/libusboid/commit/ca05f28ea5cdc48ee6e232d873a6a3f15985f175
+Upstream: https://github.com/GPLaider/libusboid/commit/273832e717576467fa910adf313d706e7d604907
 
 This software is licensed under the GNU General Public License, version 3
 or later (SPDX: GPL-3.0-or-later), with no warranty.

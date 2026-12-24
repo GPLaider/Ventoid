@@ -13,6 +13,8 @@ Source-only changes. The latest published release remains 0.4.2.
   libaums dependency is included.
 - Require successful SCSI cache synchronization before the first write.
   Unsupported drives stop before data is written.
+- Use libusboid's shared `requireCacheSyncSupported()` preflight and explain a
+  refused SYNCHRONIZE CACHE in the app language. Nothing is written.
 - Write in logical batches up to 2 MiB with adaptive bounded transfers. Each
   batch writes, syncs, and reads back every byte. Stop on uncertain writes
   without automatic retry or rollback.

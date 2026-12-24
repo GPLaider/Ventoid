@@ -103,6 +103,7 @@
     <string name="install_success">USB 已準備完成。接下來：重新掛載磁碟機，再使用「檔案」應用程式或其他檔案管理員複製 ISO 檔案。</string>
     <string name="install_failed_with_reason">USB 準備失敗。請查看記錄；若是在寫入期間發生，請重新連接磁碟機後再試一次。詳細資料：%1$s</string>
     <string name="unexpected_error_with_reason">準備 USB 時發生未預期的錯誤：%1$s</string>
+    <string name="cache_sync_unsupported_reason">此磁碟機拒絕了 SCSI 快取清除命令（SYNCHRONIZE CACHE），因此 Ventoid 無法確認資料能否安全寫入。未寫入任何資料。請改用其他 USB 磁碟機或 OTG 轉接器。</string>
     <string name="write_protect_tip">Ventoid 不會啟用防寫保護。若磁碟機在電腦上顯示為唯讀，請先檢查硬體防寫開關，再用 diskpart 清除唯讀旗標，或改用其他 USB 連接埠或裝置測試。</string>
     <string name="partition_scheme_log">使用 %1$s 分割區架構。</string>
     <string name="reserved_space_log">正在磁碟機尾端保留 %1$d GiB。</string>

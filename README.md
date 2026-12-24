@@ -59,6 +59,8 @@ Ventoid writes to the selected USB drive. This can erase or overwrite existing d
   LUN 0. Ventoy still requires 512-byte logical sectors, and unsupported drives
   stop before data is written.
 - No libusbcommunication native library or libaums dependency is included.
+- A drive that rejects SCSI SYNCHRONIZE CACHE is refused before any data is
+  written, and the app explains this in its own language.
 - Some phones, USB-C hubs, card readers, or flash drives may behave differently.
 - Large ISO files require the exFAT data partition.
 - Bundled media includes the Ventoy Secure Boot chain; first boot on a Secure Boot PC may require a one-time MOK enrollment of the Ventoy certificate.
@@ -149,10 +151,10 @@ Successful and failed hardware combinations can be submitted with the [device co
 - `GPL-3.0-only` source code
 
 Image listing identifies supported filename extensions and does not prove that
-an image boots. Existing QEMU checks for Ventoy 1.1.19 reach the menu under BIOS
-and UEFI for fresh and updated MBR/GPT layouts, plus CorePure64 BIOS and
-Memtest86+ UEFI guest ISO boots and the F-Droid source-rebuilt VTOYEFI image.
-Those previous checks do not validate the current libusboid source integration.
+an image boots. QEMU checks with the libusboid build reach the Ventoy 1.1.19 menu
+under BIOS and UEFI for fresh and updated MBR/GPT layouts, plus CorePure64 BIOS
+and Memtest86+ UEFI guest ISO boots. Earlier QEMU checks also covered the
+F-Droid source-rebuilt VTOYEFI image with the previous USB engine.
 Secure Boot enforcement and physical Android OTG workflows still need separate
 verification. Readback, synchronization, and final byte comparison do not
 guarantee against later data loss or fake-capacity drives.
@@ -167,7 +169,9 @@ inspecting a drive to see paths, sizes, and any scan limit notice.
 The current source checkout integrates libusboid after 0.4.2. That work is
 source-only and is not part of the published 0.4.2 release. See
 [vendor/libusboid/VENDOR.md](vendor/libusboid/VENDOR.md) for vendored source
-provenance and verification commands.
+provenance and verification commands. Ventoid itself is licensed as
+`GPL-3.0-only`; the vendored libusboid is `GPL-3.0-or-later`, and both license
+texts ship in the app assets (`GPL-3.0.txt` and `libusboid.txt`).
 
 ## Install
 
