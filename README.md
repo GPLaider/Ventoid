@@ -11,10 +11,10 @@ Ventoid turns an Android phone into a practical Ventoy-style USB preparation too
 
 It is built for offline Android OTG workflows, released on F-Droid, licensed as `GPL-3.0-only`, and includes no ads, no analytics, and no network dependency for normal use.
 
-The latest published release is Ventoid 0.4.2. The current source checkout is
-integrating libusboid and is source-only. For the difference between tagged
-releases and development changes, see the [changelog](CHANGELOG.md). Upcoming
-work and remaining release checks are tracked in the [roadmap](ROADMAP.md).
+The latest published release is Ventoid 1.0.0. For the difference between
+tagged releases and development changes, see the [changelog](CHANGELOG.md).
+Upcoming work and remaining release checks are tracked in the
+[roadmap](ROADMAP.md).
 
 | Drive setup and progress | Inspect and update |
 | --- | --- |
@@ -55,9 +55,9 @@ Ventoid writes to the selected USB drive. This can erase or overwrite existing d
 
 - Requires Android USB host / OTG support.
 - Requires a USB mass-storage device visible to Android.
-- The current source checkout uses libusboid with Android USB Host SCSI BOT
-  LUN 0. Ventoy still requires 512-byte logical sectors, and unsupported drives
-  stop before data is written.
+- Ventoid 1.0.0 uses libusboid with Android USB Host SCSI BOT LUN 0. Ventoy
+  still requires 512-byte logical sectors, and unsupported drives stop before
+  data is written.
 - No libusbcommunication native library or libaums dependency is included.
 - A drive that rejects SCSI SYNCHRONIZE CACHE is refused before any data is
   written, and the app explains this in its own language.
@@ -166,8 +166,7 @@ The UI and operation-lifetime improvements above are included in
 Ventoid 0.4.2 adds a searchable exFAT image list. Open **Browse images** after
 inspecting a drive to see paths, sizes, and any scan limit notice.
 
-The current source checkout integrates libusboid after 0.4.2. That work is
-source-only and is not part of the published 0.4.2 release. See
+Ventoid 1.0.0 integrates the vendored libusboid engine. See
 [vendor/libusboid/VENDOR.md](vendor/libusboid/VENDOR.md) for vendored source
 provenance and verification commands. Ventoid itself is licensed as
 `GPL-3.0-only`; the vendored libusboid is `GPL-3.0-or-later`, and both license
