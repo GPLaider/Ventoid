@@ -1,0 +1,6 @@
+Ventoid 1.0.0 replaces the USB engine with libusboid (shared with Rufid) and verifies every written byte.
+
+- Removed libaums and native libusb; the Android USB Host SCSI BOT engine is now in-house.
+- Each write batch is synchronized and read back; the whole written region is compared again at the end.
+- Drives that reject the SCSI cache flush command are refused before anything is written, with an explanation in your language.
+- Updates skip reserved sectors 2040-2047 and keep the exFAT data partition untouched.

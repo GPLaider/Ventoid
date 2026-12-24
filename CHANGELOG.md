@@ -4,9 +4,7 @@ Tagged releases and the entries below distinguish published behavior from change
 available only in a source checkout. GitHub and F-Droid builds use separate
 signing identities.
 
-## Unreleased
-
-Source-only changes. The latest published release remains 0.4.2.
+## 1.0.0
 
 - Integrate libusboid for Android USB Host SCSI BOT LUN 0 access. Ventoy still
   requires 512-byte logical sectors. No libusbcommunication native library or
