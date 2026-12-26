@@ -25,11 +25,13 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.content.edit
 import androidx.core.view.WindowCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
+import androidx.core.widget.doAfterTextChanged
 import com.ventoid.app.install.InstallerAssets
 import com.ventoid.app.install.PartitionScheme
 import com.ventoid.app.installer.VentoyConstants
@@ -60,6 +62,8 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val PREVIEW_IMAGE_COUNT = 5
         private const val SAVE_DIAGNOSTIC = 41
+        private const val PREF_PARTITION_SCHEME_GPT = "partition_scheme_gpt"
+        private const val PREF_RESERVED_SPACE_GIB = "reserved_space_gib"
         @Volatile
         private var cachedSecureBootSupport: InstallerAssets.SecureBootSupport? = null
     }
@@ -94,6 +98,8 @@ class MainActivity : AppCompatActivity() {
     private var imageBrowserDialog: AlertDialog? = null
     private var inspectTabSelected = true
     private var pendingDiagnostic: String? = null
+    private var lastPartitionSchemeGpt = false
+    private var driveSetupReady = false
 
     private val usbReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -149,7 +155,7 @@ class MainActivity : AppCompatActivity() {
         )
         renderInstallProgress(InstallProgressPresenter.idle())
 
-        setupPartitionSchemeSpinner()
+        setupPartitionSchemeSpinner(savedInstanceState)
         refreshSecureBootStatus()
 
         buttonRefresh.setOnClickListener { refreshDeviceList() }
@@ -233,13 +239,59 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun setupPartitionSchemeSpinner() {
+    private fun setupPartitionSchemeSpinner(savedInstanceState: Bundle?) {
+        val storedValues = getPreferences(MODE_PRIVATE).all
+        val storedGpt = storedValues[PREF_PARTITION_SCHEME_GPT] as? Boolean ?: false
+        val storedReservedGiB = (storedValues[PREF_RESERVED_SPACE_GIB] as? Long)
+            ?.takeIf { reservedSpaceSectors(it) != null } ?: 0L
+        lastPartitionSchemeGpt = storedGpt
+
         spinnerPartitionScheme.adapter = createSpinnerAdapter(
             listOf(
                 getString(R.string.partition_scheme_mbr),
                 getString(R.string.partition_scheme_gpt),
             )
         )
+        if (savedInstanceState == null) {
+            spinnerPartitionScheme.setSelection(if (storedGpt) 1 else 0)
+            editReservedSpace.setText(String.format(Locale.ROOT, "%d", storedReservedGiB))
+            driveSetupReady = true
+        }
+        spinnerPartitionScheme.onItemSelectedListener =
+            object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(
+                    parent: android.widget.AdapterView<*>?,
+                    view: View?,
+                    position: Int,
+                    id: Long,
+                ) {
+                    if (!driveSetupReady) return
+                    val gpt = PartitionScheme.fromSpinnerPosition(position).useGpt
+                    if (gpt != lastPartitionSchemeGpt) {
+                        lastPartitionSchemeGpt = gpt
+                        getPreferences(MODE_PRIVATE).edit {
+                            putBoolean(PREF_PARTITION_SCHEME_GPT, gpt)
+                        }
+                    }
+                }
+
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            }
+        editReservedSpace.doAfterTextChanged { text ->
+            if (!driveSetupReady) return@doAfterTextChanged
+            val gib = validatedReservedSpaceGiB(text?.toString().orEmpty()) ?: return@doAfterTextChanged
+            val storedGiB = getPreferences(MODE_PRIVATE).all[PREF_RESERVED_SPACE_GIB] as? Long
+            if (gib != storedGiB) {
+                getPreferences(MODE_PRIVATE).edit {
+                    putLong(PREF_RESERVED_SPACE_GIB, gib)
+                }
+            }
+        }
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        driveSetupReady = true
     }
 
     private fun refreshSecureBootStatus() {
@@ -732,20 +784,39 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun selectedReserveSectors(): Long? {
-        val rawValue = editReservedSpace.text?.toString()?.trim().orEmpty()
-        val reservedSpaceGiB = if (rawValue.isEmpty()) 0L else rawValue.toLongOrNull()
-        if (reservedSpaceGiB == null || reservedSpaceGiB < 0L) {
+        val reservedSpaceGiB = parseReservedSpaceGiB(editReservedSpace.text?.toString().orEmpty())
+        if (reservedSpaceGiB == null) {
             toast(R.string.reserved_space_invalid)
             return null
         }
 
-        return try {
-            Math.multiplyExact(reservedSpaceGiB, VentoyConstants.SECTORS_PER_GIB)
-        } catch (_: ArithmeticException) {
+        return reservedSpaceSectors(reservedSpaceGiB) ?: run {
             toast(R.string.reserved_space_too_large)
             null
         }
     }
+
+    private fun reservedSpaceSectors(gib: Long): Long? {
+        if (gib < 0L) return null
+        return try {
+            Math.multiplyExact(gib, VentoyConstants.SECTORS_PER_GIB)
+        } catch (_: ArithmeticException) {
+            null
+        }
+    }
+
+    private fun parseReservedSpaceGiB(rawValue: String): Long? {
+        val trimmed = rawValue.trim()
+        if (trimmed.isEmpty()) return 0L
+        val gib = trimmed.toLongOrNull() ?: return null
+        return if (gib < 0L) null else gib
+    }
+
+    private fun validatedReservedSpaceGiB(rawValue: String): Long? {
+        val gib = parseReservedSpaceGiB(rawValue) ?: return null
+        return if (reservedSpaceSectors(gib) != null) gib else null
+    }
+
     private fun selectedPartitionScheme(): PartitionScheme {
         return PartitionScheme.fromSpinnerPosition(spinnerPartitionScheme.selectedItemPosition)
     }
