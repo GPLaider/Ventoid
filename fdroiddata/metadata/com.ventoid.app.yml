@@ -361,9 +361,9 @@ Builds:
       - PATH=$PATH:/usr/sbin VENTOY_SRC=Ventoy bash scripts/build-ventoy-disk-img.sh
         && rm -rf Ventoy
 
-  - versionName: 1.0.0
-    versionCode: 19
-    commit: b9cd2542a307a365f0b373efb7a988948b0a0a4c
+  - versionName: 1.0.1
+    versionCode: 20
+    commit: 9ddbd908b7ed4077f71f7924fceac70cede587d9
     subdir: app
     sudo:
       - apt-get update
@@ -408,9 +408,9 @@ Builds:
       - PATH=$PATH:/usr/sbin VENTOY_SRC=Ventoy bash scripts/build-ventoy-disk-img.sh
         && rm -rf Ventoy
 
-  - versionName: 1.0.1
-    versionCode: 20
-    commit: 9ddbd908b7ed4077f71f7924fceac70cede587d9
+  - versionName: 1.0.2
+    versionCode: 21
+    commit: 030a8a248348ea6e205b3dca5d724d4990d5c55d
     subdir: app
     sudo:
       - apt-get update
@@ -458,5 +458,5 @@ MaintainerNotes: |-
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[\d.]+$
-CurrentVersion: 1.0.1
-CurrentVersionCode: 20
+CurrentVersion: 1.0.2
+CurrentVersionCode: 21
