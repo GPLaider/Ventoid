@@ -67,7 +67,7 @@
     <string name="install_ventoy">準備 USB</string>
     <string name="install_flashing_progress">寫入中 · %1$d%%</string>
     <string name="install_verifying_progress">驗證中 · %1$d%%</string>
-    <string name="install_retry">重試</string>
+    <string name="install_retry">清除並安裝</string>
     <string name="bundled_efi_label">內建 EFI</string>
     <string name="progress_title">狀態</string>
     <string name="progress_idle">等待準備 USB。</string>
@@ -101,7 +101,8 @@
     <string name="progress_state_complete">完成</string>
     <string name="progress_state_failed">失敗</string>
     <string name="install_success">USB 已準備完成。接下來：重新掛載磁碟機，再使用「檔案」應用程式或其他檔案管理員複製 ISO 檔案。</string>
-    <string name="install_failed_with_reason">USB 準備失敗。請查看記錄；若是在寫入期間發生，請重新連接磁碟機後再試一次。詳細資料：%1$s</string>
+    <string name="install_failed_with_reason">安裝未完成。可能已向磁碟機寫入部分資料。再次嘗試前請檢查記錄和磁碟機狀態。\n%1$s</string>
+    <string name="install_preflight_failed_with_reason">無法檢查 USB 磁碟機。本次嘗試未向磁碟機寫入任何內容。請檢查連線。\n%1$s</string>
     <string name="unexpected_error_with_reason">準備 USB 時發生未預期的錯誤：%1$s</string>
     <string name="cache_sync_unsupported_reason">此磁碟機拒絕了 SCSI 快取清除命令（SYNCHRONIZE CACHE），因此 Ventoid 無法確認資料能否安全寫入。未寫入任何資料。請改用其他 USB 磁碟機或 OTG 轉接器。</string>
     <string name="write_protect_tip">Ventoid 不會啟用防寫保護。若磁碟機在電腦上顯示為唯讀，請先檢查硬體防寫開關，再用 diskpart 清除唯讀旗標，或改用其他 USB 連接埠或裝置測試。</string>

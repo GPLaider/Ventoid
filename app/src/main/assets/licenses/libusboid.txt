@@ -5,4 +5,8 @@ Upstream: https://github.com/GPLaider/libusboid/commit/273832e717576467fa910adf3
 This software is licensed under the GNU General Public License, version 3
 or later (SPDX: GPL-3.0-or-later), with no warranty.
 
+Local modification notice: on 2026-12-27 Ventoid modified the vendored core
+files UsbPipe.kt and ScsiBlockDevice.kt for the optional probeBeforeReset
+behavior. The upstream URL and license above are unchanged.
+
 The full license text is bundled in the sibling file GPL-3.0.txt.

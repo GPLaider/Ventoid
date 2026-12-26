@@ -4,6 +4,20 @@ Tagged releases and the entries below distinguish published behavior from change
 available only in a source checkout. GitHub and F-Droid builds use separate
 signing identities.
 
+## 1.0.2
+
+- Fix some USB drives that refused the initial reset in 1.0.0 and 1.0.1 with
+  `MASS_STORAGE_RESET result=-1` before any write. On the default USB BOT
+  alternate setting 0 and LUN 0, Ventoid checks readiness and reads capacity
+  first.
+- Keep SCSI error recovery, the pre-write cache check, and write verification
+  unchanged.
+- Stop describing a failed preflight as if a partition had been written, and
+  label the erase-and-install action clearly.
+- Keep Ventoy 1.1.19. Update the app, with no reformat needed for a working
+  drive. For an existing Ventoy drive, analyze it and use Update, avoid Erase
+  and install, and back up important data.
+
 ## 1.0.1
 
 - Reduce memory use when opening the app or recreating the screen.
