@@ -78,20 +78,34 @@ class InstallProgressPresenterTest {
     }
 
     @Test
-    fun `failure before the first progress event marks the first incomplete stage failed`() {
+    fun `failure before the first progress event leaves every stage pending`() {
         val failed = InstallProgressPresenter.failure(InstallProgressPresenter.idle())
 
         assertEquals(
-            listOf(
-                InstallUiStageState.FAILED,
-                InstallUiStageState.PENDING,
-                InstallUiStageState.PENDING,
-                InstallUiStageState.PENDING,
-                InstallUiStageState.PENDING,
-            ),
+            List(InstallUiStage.entries.size) { InstallUiStageState.PENDING },
             failed.stageStates,
         )
         assertEquals(0, failed.overallPercent)
+        assertEquals(InstallActionState.FAILED, failed.actionState)
+    }
+
+    @Test
+    fun `failure after every stage completes marks final checks failed`() {
+        val complete = InstallProgressPresenter.forStep(InstallStage.VERIFY, 100)
+
+        val failed = InstallProgressPresenter.failure(complete)
+
+        assertEquals(
+            listOf(
+                InstallUiStageState.COMPLETE,
+                InstallUiStageState.COMPLETE,
+                InstallUiStageState.COMPLETE,
+                InstallUiStageState.COMPLETE,
+                InstallUiStageState.FAILED,
+            ),
+            failed.stageStates,
+        )
+        assertEquals(complete.overallPercent, failed.overallPercent)
         assertEquals(InstallActionState.FAILED, failed.actionState)
     }
 }

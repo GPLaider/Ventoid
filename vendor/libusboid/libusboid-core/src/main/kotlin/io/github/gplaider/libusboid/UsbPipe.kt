@@ -82,6 +82,14 @@ data class ScsiBlockDeviceConfig(
     val readyRetryDelayMs: Long = 250L,
     val cswRetryDelayMs: Long = 20L,
     val sleeper: Sleeper = Sleeper.THREAD,
+    /**
+     * Ventoid compatibility opt-in for the default BOT alternate setting 0 on LUN 0.
+     * When true, [ScsiBlockDevice.init] runs the bounded TEST UNIT READY probe and
+     * validated READ CAPACITY path before any mass-storage class reset. Nonzero
+     * alternate settings, nonzero LUNs, transport error recovery and writes keep
+     * their strict reset behavior. Defaults to false for all other users.
+     */
+    val probeBeforeReset: Boolean = false,
 ) {
     init {
         require(lun in 0..15) { "BOT LUN must be in 0..15, got $lun" }

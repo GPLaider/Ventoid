@@ -68,7 +68,7 @@
     <string name="install_ventoy">准备 USB</string>
     <string name="install_flashing_progress">正在写入 · %1$d%%</string>
     <string name="install_verifying_progress">正在验证 · %1$d%%</string>
-    <string name="install_retry">重试</string>
+    <string name="install_retry">清空并安装</string>
     <string name="bundled_efi_label">内置 EFI</string>
     <string name="progress_title">状态</string>
     <string name="progress_idle">等待准备 U 盘。</string>
@@ -102,7 +102,8 @@
     <string name="progress_state_complete">已完成</string>
     <string name="progress_state_failed">失败</string>
     <string name="install_success">U 盘已准备完成。下一步：重新挂载 U 盘，然后用 Android 文件管理器复制 ISO 文件。</string>
-    <string name="install_failed_with_reason">U 盘准备失败。请查看日志；如果失败发生在写入期间，请重新连接 U 盘后重试。详情：%1$s</string>
+    <string name="install_failed_with_reason">安装未完成。可能已向驱动器写入部分数据。再次尝试前请检查日志和驱动器状态。\n%1$s</string>
+    <string name="install_preflight_failed_with_reason">无法检查 USB 驱动器。本次尝试未向驱动器写入任何内容。请检查连接。\n%1$s</string>
     <string name="unexpected_error_with_reason">准备 U 盘时发生意外错误：%1$s</string>
     <string name="cache_sync_unsupported_reason">此 U 盘拒绝了 SCSI 缓存刷新命令（SYNCHRONIZE CACHE），因此 Ventoid 无法确认数据能否安全写入。未写入任何数据。请换用其他 USB 盘或 OTG 适配器。</string>
     <string name="write_protect_tip">Ventoid 不会启用写保护。若在电脑上显示为只读，请先检查硬件写保护开关，再用 diskpart 清除只读标志，或更换 USB 端口/设备重试。</string>

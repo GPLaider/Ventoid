@@ -11,7 +11,7 @@ Ventoid turns an Android phone into a practical Ventoy-style USB preparation too
 
 It is built for offline Android OTG workflows, released on F-Droid, licensed as `GPL-3.0-only`, and includes no ads, no analytics, and no network dependency for normal use.
 
-The latest published release is Ventoid 1.0.1. For the difference between
+The latest published release is Ventoid 1.0.2. For the difference between
 tagged releases and development changes, see the [changelog](CHANGELOG.md).
 Upcoming work and remaining release checks are tracked in the
 [roadmap](ROADMAP.md).
@@ -177,6 +177,16 @@ The Secure Boot status check streams the bundled 32 MiB image in 64 KiB chunks,
 still verifies its digest, and caches the status in process. USB layout, writes,
 and verification are unchanged, and existing USB drives need no reformat or
 update for this app fix.
+
+Ventoid 1.0.2 fixes some USB drives that refused the initial reset in 1.0.0 and
+1.0.1 with `MASS_STORAGE_RESET result=-1` before any write. On the default USB
+BOT alternate setting 0 and LUN 0, Ventoid checks readiness and reads capacity
+first. Error recovery, the pre-write cache check, and write verification are
+unchanged, and a failed preflight no longer suggests that a partition was
+written. The erase-and-install action is clearly labeled, and Ventoy stays at
+1.1.19. Update the app, and no reformat is needed for a working drive. For an
+existing Ventoy drive, analyze it and use Update, avoid Erase and install, and
+back up important data.
 
 ## Install
 

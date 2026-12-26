@@ -71,9 +71,20 @@ internal object InstallProgressPresenter {
     }
 
     fun failure(current: InstallProgressPresentation): InstallProgressPresentation {
-        val failedIndex = current.stageStates.indexOf(InstallUiStageState.ACTIVE)
-            .takeIf { it >= 0 }
-            ?: current.stageStates.indexOf(InstallUiStageState.PENDING)
+        if (current.stageStates.any { it == InstallUiStageState.FAILED }) {
+            return current.copy(actionState = InstallActionState.FAILED)
+        }
+        val activeIndex = current.stageStates.indexOf(InstallUiStageState.ACTIVE)
+        val pendingIndex = current.stageStates.indexOf(InstallUiStageState.PENDING)
+        val hasProgress = current.stageStates.any {
+            it == InstallUiStageState.ACTIVE || it == InstallUiStageState.COMPLETE
+        }
+        val failedIndex = when {
+            activeIndex >= 0 -> activeIndex
+            !hasProgress -> -1
+            pendingIndex >= 0 -> pendingIndex
+            else -> current.stageStates.lastIndex
+        }
         return current.copy(
             stageStates = current.stageStates.mapIndexed { index, state ->
                 if (index == failedIndex) {
