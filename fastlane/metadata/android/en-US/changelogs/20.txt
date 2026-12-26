@@ -1,0 +1,5 @@
+Ventoid 1.0.1 lowers memory use when opening the app or recreating the screen.
+
+- The Secure Boot status check now streams the bundled 32 MiB image in 64 KiB chunks and still verifies its digest.
+- The status is cached for the session, so rotating or recreating the screen does not scan the image again.
+- USB layout, writes, and verification are unchanged. Existing drives need no reformat or update for this fix.

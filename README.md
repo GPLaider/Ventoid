@@ -11,7 +11,7 @@ Ventoid turns an Android phone into a practical Ventoy-style USB preparation too
 
 It is built for offline Android OTG workflows, released on F-Droid, licensed as `GPL-3.0-only`, and includes no ads, no analytics, and no network dependency for normal use.
 
-The latest published release is Ventoid 1.0.0. For the difference between
+The latest published release is Ventoid 1.0.1. For the difference between
 tagged releases and development changes, see the [changelog](CHANGELOG.md).
 Upcoming work and remaining release checks are tracked in the
 [roadmap](ROADMAP.md).
@@ -55,9 +55,9 @@ Ventoid writes to the selected USB drive. This can erase or overwrite existing d
 
 - Requires Android USB host / OTG support.
 - Requires a USB mass-storage device visible to Android.
-- Ventoid 1.0.0 uses libusboid with Android USB Host SCSI BOT LUN 0. Ventoy
-  still requires 512-byte logical sectors, and unsupported drives stop before
-  data is written.
+- Ventoid 1.0.0 and later use libusboid with Android USB Host SCSI BOT
+  LUN 0. Ventoy still requires 512-byte logical sectors, and unsupported drives
+  stop before data is written.
 - No libusbcommunication native library or libaums dependency is included.
 - A drive that rejects SCSI SYNCHRONIZE CACHE is refused before any data is
   written, and the app explains this in its own language.
@@ -171,6 +171,12 @@ Ventoid 1.0.0 integrates the vendored libusboid engine. See
 provenance and verification commands. Ventoid itself is licensed as
 `GPL-3.0-only`; the vendored libusboid is `GPL-3.0-or-later`, and both license
 texts ship in the app assets (`GPL-3.0.txt` and `libusboid.txt`).
+
+Ventoid 1.0.1 reduces memory use when opening the app or recreating the screen.
+The Secure Boot status check streams the bundled 32 MiB image in 64 KiB chunks,
+still verifies its digest, and caches the status in process. USB layout, writes,
+and verification are unchanged, and existing USB drives need no reformat or
+update for this app fix.
 
 ## Install
 

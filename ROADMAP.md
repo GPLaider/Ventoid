@@ -1,6 +1,6 @@
 # Ventoid development roadmap
 
-Updated: 2026-12-25. This roadmap covers development and release verification.
+Updated: 2026-12-26. This roadmap covers development and release verification.
 See [CHANGELOG.md](CHANGELOG.md) for implemented changes and
 [RECOVERY-HANDOFF.md](RECOVERY-HANDOFF.md) for historical verification evidence.
 
@@ -8,11 +8,11 @@ See [CHANGELOG.md](CHANGELOG.md) for implemented changes and
 
 | Item | State |
 | --- | --- |
-| Latest published Ventoid release | 1.0.0, versionCode 19, tag `v1.0.0` |
-| App version in this checkout | 1.0.0, versionCode 19 |
+| Latest published Ventoid release | 1.0.1, versionCode 20, tag `v1.0.1` |
+| App version in this checkout | 1.0.1, versionCode 20 |
 | Bundled Ventoy | 1.1.19 |
 | Latest upstream release checked | [Ventoy 1.1.19](https://github.com/ventoy/Ventoy/releases/tag/v1.1.19), published 2026-12-04 |
-| Next app release target | Physical OTG validation and post-1.0.0 fixes on the libusboid engine |
+| Next app release target | Physical OTG validation and post-1.0.1 fixes on the libusboid engine |
 
 Released features include drive inspection, non-destructive
 updates, ISO listing and free-space analysis, large-drive support, sampled
