@@ -197,6 +197,39 @@ class DriveSetupPreferencesTest {
     }
 
     @Test
+    fun explicitEditOverwritesPreferenceChangedByAnotherInstance() {
+        val initialOperation = UsbOperationStore.state.value
+        preferences.edit {
+            putBoolean(PREF_PARTITION_SCHEME_GPT, true)
+            putLong(PREF_RESERVED_SPACE_GIB, 8L)
+        }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            instrumentation.waitForIdleSync()
+            val field = { activity: MainActivity ->
+                activity.findViewById<EditText>(R.id.edit_reserved_space)
+            }
+            scenario.onActivity { activity -> field(activity).setText(INVALID_RESERVED_SPACE) }
+            instrumentation.waitForIdleSync()
+            assertEquals(8L, preferences.getLong(PREF_RESERVED_SPACE_GIB, -1L))
+            // Simulate a different instance updating the stored value while this activity is alive.
+            preferences.edit { putLong(PREF_RESERVED_SPACE_GIB, 16L) }
+            scenario.onActivity { activity -> field(activity).setText("8") }
+            waitFor("Explicit reserved space edit should persist over a newer stored value") {
+                preferences.getLong(PREF_RESERVED_SPACE_GIB, -1L) == 8L
+            }
+        }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            instrumentation.waitForIdleSync()
+            scenario.onActivity { activity ->
+                assertEquals("8", activity.findViewById<EditText>(R.id.edit_reserved_space).text.toString())
+            }
+        }
+        assertTrue(preferences.getBoolean(PREF_PARTITION_SCHEME_GPT, true))
+        assertEquals(8L, preferences.getLong(PREF_RESERVED_SPACE_GIB, -1L))
+        assertNoPendingOperation(initialOperation.id)
+    }
+
+    @Test
     fun malformedStoredPreferencesFallBackToDefaults() {
         val initialOperation = UsbOperationStore.state.value
         preferences.edit {

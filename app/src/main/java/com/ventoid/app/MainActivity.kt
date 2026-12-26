@@ -99,7 +99,6 @@ class MainActivity : AppCompatActivity() {
     private var inspectTabSelected = true
     private var pendingDiagnostic: String? = null
     private var lastPartitionSchemeGpt = false
-    private var lastReservedSpaceGiB = 0L
     private var driveSetupReady = false
 
     private val usbReceiver = object : BroadcastReceiver() {
@@ -246,7 +245,6 @@ class MainActivity : AppCompatActivity() {
         val storedReservedGiB = (storedValues[PREF_RESERVED_SPACE_GIB] as? Long)
             ?.takeIf { reservedSpaceSectors(it) != null } ?: 0L
         lastPartitionSchemeGpt = storedGpt
-        lastReservedSpaceGiB = storedReservedGiB
 
         spinnerPartitionScheme.adapter = createSpinnerAdapter(
             listOf(
@@ -282,8 +280,8 @@ class MainActivity : AppCompatActivity() {
         editReservedSpace.doAfterTextChanged { text ->
             if (!driveSetupReady) return@doAfterTextChanged
             val gib = validatedReservedSpaceGiB(text?.toString().orEmpty()) ?: return@doAfterTextChanged
-            if (gib != lastReservedSpaceGiB) {
-                lastReservedSpaceGiB = gib
+            val storedGiB = getPreferences(MODE_PRIVATE).all[PREF_RESERVED_SPACE_GIB] as? Long
+            if (gib != storedGiB) {
                 getPreferences(MODE_PRIVATE).edit {
                     putLong(PREF_RESERVED_SPACE_GIB, gib)
                 }
