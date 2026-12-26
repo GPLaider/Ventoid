@@ -4,6 +4,16 @@ Tagged releases and the entries below distinguish published behavior from change
 available only in a source checkout. GitHub and F-Droid builds use separate
 signing identities.
 
+## 1.0.1
+
+- Reduce memory use when opening the app or recreating the screen.
+- Stream the bundled 32 MiB Secure Boot image in 64 KiB chunks for the status
+  check, still verify its digest, and cache the status in process so screen
+  recreation does not rescan the image.
+- Keep USB layout, writes, verification, the bundled Ventoy 1.1.19 payload, and
+  libusboid unchanged. Existing USB drives need no reformat or update for this
+  app fix.
+
 ## 1.0.0
 
 - Integrate libusboid for Android USB Host SCSI BOT LUN 0 access. Ventoy still
