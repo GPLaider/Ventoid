@@ -6,6 +6,7 @@ import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import com.ventoid.app.util.VentoidFileLogger
+import io.github.gplaider.libusboid.ScsiBlockDeviceConfig
 import io.github.gplaider.libusboid.android.UsbDeviceOpener
 import io.github.gplaider.libusboid.android.UsbMassStorageDevice
 import java.io.Closeable
@@ -15,6 +16,10 @@ import java.io.IOException
  * Discovers USB mass-storage devices and opens libusboid block-device sessions for them.
  */
 object UsbMassStorageHelper {
+
+    /** Production config for Ventoid opens. Probes BOT readiness before any class reset. */
+    internal val ventoidUsbOpenConfig: ScsiBlockDeviceConfig =
+        ScsiBlockDeviceConfig(probeBeforeReset = true)
 
     /** Returns connected USB mass-storage devices with user-friendly display names. */
     fun getMassStorageDevices(context: Context): List<UsbDeviceItem> {
@@ -43,8 +48,12 @@ object UsbMassStorageHelper {
             throw SecurityException("USB permission not granted")
         }
 
-        VentoidFileLogger.log("Opening USB mass storage device ${item.displayName}")
-        val disk = UsbDeviceOpener.open(matched)
+        val config = ventoidUsbOpenConfig
+        VentoidFileLogger.log(
+            "Opening USB mass storage device ${item.displayName} " +
+                "(probeBeforeReset=${config.probeBeforeReset})"
+        )
+        val disk = UsbDeviceOpener.open(matched, config)
 
         return closeOnFailure(
             close = disk::close,
