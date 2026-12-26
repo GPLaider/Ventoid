@@ -177,9 +177,10 @@ class UsbOperationService : Service() {
                 error != null -> UsbOperationStore.finish(
                     id, StatusText(
                         when (request.action) {
+                            UsbAction.PREPARE -> R.string.install_preflight_failed_with_reason
+                            UsbAction.INSTALL -> R.string.install_failed_with_reason
                             UsbAction.INSPECT -> R.string.inspect_failed_with_reason
                             UsbAction.UPDATE -> R.string.update_failed_with_reason
-                            else -> R.string.install_failed_with_reason
                         }, listOf(failureDetail(error)),
                     ), failed = true,
                 )

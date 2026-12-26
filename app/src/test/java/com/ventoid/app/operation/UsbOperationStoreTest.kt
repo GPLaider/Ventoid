@@ -1,6 +1,9 @@
 package com.ventoid.app.operation
 
+import com.ventoid.app.InstallActionState
 import com.ventoid.app.InstallProgressPresenter
+import com.ventoid.app.InstallUiStage
+import com.ventoid.app.InstallUiStageState
 import com.ventoid.app.R
 import com.ventoid.app.install.InstallStage
 import org.junit.jupiter.api.AfterEach
@@ -51,6 +54,28 @@ class UsbOperationStoreTest {
         val write = UsbOperationStore.claim(id)!!
         assertEquals(UsbAction.INSTALL, write.action)
         assertEquals(32L * 1024 * 1024 * 1024, write.expectedCapacity)
+    }
+
+    @Test
+    fun `failed preflight leaves stages pending and cannot be confirmed`() {
+        val id = UsbOperationStore.reserve(UsbRequest(UsbAction.PREPARE, target))!!
+        assertTrue(UsbOperationStore.authorize(id))
+        assertNotNull(UsbOperationStore.claim(id))
+        UsbOperationStore.finish(
+            id,
+            StatusText(R.string.install_preflight_failed_with_reason, listOf("open failed")),
+            failed = true,
+        )
+        val state = UsbOperationStore.state.value
+        assertFalse(state.busy)
+        assertFalse(state.awaitingConfirmation)
+        assertFalse(UsbOperationStore.confirm(id))
+        assertEquals(
+            List(InstallUiStage.entries.size) { InstallUiStageState.PENDING },
+            state.presentation.stageStates,
+        )
+        assertEquals(InstallActionState.FAILED, state.presentation.actionState)
+        assertEquals(R.string.install_preflight_failed_with_reason, state.text.resource)
     }
 
     @Test

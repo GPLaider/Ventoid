@@ -68,7 +68,7 @@
     <string name="install_ventoy">Prepare USB</string>
     <string name="install_flashing_progress">Flashing · %1$d%%</string>
     <string name="install_verifying_progress">Verifying · %1$d%%</string>
-    <string name="install_retry">Retry</string>
+    <string name="install_retry">Erase and install</string>
     <string name="bundled_efi_label">Bundled EFI</string>
     <string name="progress_title">Status</string>
     <string name="progress_idle">Waiting to prepare USB.</string>
@@ -102,7 +102,8 @@
     <string name="progress_state_complete">Done</string>
     <string name="progress_state_failed">Failed</string>
     <string name="install_success">USB prepared. Next: remount the drive, then copy ISO files with Android Files or another file manager.</string>
-    <string name="install_failed_with_reason">USB preparation failed. Check the log, reconnect the drive if this happened during writing, then try again. Detail: %1$s</string>
+    <string name="install_failed_with_reason">Installation did not complete. Some data may have been written to the drive. Check the log and drive state before trying again.\n%1$s</string>
+    <string name="install_preflight_failed_with_reason">Could not check the USB drive. Nothing was written to the drive in this attempt. Check the connection.\n%1$s</string>
     <string name="unexpected_error_with_reason">Unexpected error during USB preparation: %1$s</string>
     <string name="cache_sync_unsupported_reason">This drive rejected the SCSI cache flush command (SYNCHRONIZE CACHE), so Ventoid cannot confirm that data reaches the drive safely. Nothing was written. Try a different USB drive or OTG adapter.</string>
     <string name="write_protect_tip">Ventoid does not enable write protection. If the drive shows as read-only on a PC, check the hardware lock switch first, then clear the readonly flag with diskpart, or test with another USB port or device.</string>
