@@ -4,6 +4,12 @@ Tagged releases and the entries below distinguish published behavior from change
 available only in a source checkout. GitHub and F-Droid builds use separate
 signing identities.
 
+## Unreleased
+
+- Remember the last valid partition scheme and reserved space across app
+  restarts as setup preferences only (#51). No USB permission is granted and no
+  operation starts on launch.
+
 ## 1.0.2
 
 - Fix some USB drives that refused the initial reset in 1.0.0 and 1.0.1 with
