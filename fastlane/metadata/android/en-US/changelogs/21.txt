@@ -1,0 +1,3 @@
+Ventoid 1.0.2 fixes a failure to open some USB drives that stopped with MASS_STORAGE_RESET result=-1 before any write in 1.0.0 and 1.0.1. A failed drive check now says no data was written.
+
+Ventoy stays at 1.1.19. Update the app only. Working USB drives need no reformat. To update Ventoy on an existing drive, back up important files, then choose “Inspect drive” and “Update Ventoy”. “Erase and install” deletes data.
