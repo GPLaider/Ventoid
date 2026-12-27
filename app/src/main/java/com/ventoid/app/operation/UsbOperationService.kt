@@ -72,12 +72,15 @@ class UsbOperationService : Service() {
             if (request?.action == UsbAction.COPY_ISO && job != null) {
                 // Carry the destination tree grant with the service start so it stays valid even
                 // if the Activity finishes or recreates while the copy runs in the background.
+                // Prefix access covers descendant document URIs created below the tree.
                 // The source document is read-only, so its grant travels separately; AMS validates
                 // every URI in a clip against all grant flags and would reject a write grant on it.
                 val treeUri = Uri.parse(job.treeUri)
                 intent.clipData = ClipData.newRawUri("iso-copy-destination", treeUri)
                 intent.addFlags(
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                        Intent.FLAG_GRANT_PREFIX_URI_PERMISSION,
                 )
             }
             return intent
@@ -409,8 +412,12 @@ class UsbOperationService : Service() {
             sourceName = job.sourceName,
             sourceSizeBytes = job.sourceSizeBytes,
             openSource = {
-                resolver.openInputStream(sourceUri)
-                    ?: throw IOException("Could not open source file")
+                val stream = try {
+                    resolver.openInputStream(sourceUri)
+                } catch (error: Exception) {
+                    throw IOException("Could not open source file", error)
+                }
+                stream ?: throw IOException("Could not open source file")
             },
             target = target,
             options = normalizedOptions,

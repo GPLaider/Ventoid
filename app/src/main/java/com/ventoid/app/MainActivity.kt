@@ -667,11 +667,21 @@ class MainActivity : AppCompatActivity() {
             val state = UsbOperationStore.state.value
             val device = deviceList.getOrNull(spinnerUsb.selectedItemPosition)
             val report = lastReport
+            val exportStatus = if (state.request?.action == UsbAction.COPY_ISO) {
+                when {
+                    state.busy -> "COPY_ISO in progress (details omitted)"
+                    state.failed -> "COPY_ISO failed (details omitted)"
+                    state.copyResult != null -> "COPY_ISO completed (details omitted)"
+                    else -> "COPY_ISO stopped (details omitted)"
+                }
+            } else {
+                state.text.render(this@MainActivity)
+            }
             val header = getString(
                 R.string.diagnostics_header, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE,
                 "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})", "${Build.MANUFACTURER} ${Build.MODEL}",
                 device?.displayName ?: getString(R.string.usb_device_placeholder),
-                state.request?.action?.name ?: "-", state.text.render(this@MainActivity),
+                state.request?.action?.name ?: "-", exportStatus,
             )
             val content = withContext(Dispatchers.IO) {
                 val usbTransport = UsbMassStorageHelper.lastUsbSessionDiagnostic
@@ -736,7 +746,11 @@ class MainActivity : AppCompatActivity() {
         if (UsbOperationStore.state.value.busy) return
         startActivityForResult(
             Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                addFlags(
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                        Intent.FLAG_GRANT_PREFIX_URI_PERMISSION,
+                )
             },
             PICK_COPY_DESTINATION,
         )

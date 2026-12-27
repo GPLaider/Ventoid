@@ -47,6 +47,7 @@ internal data class UsbOperationState(
     val report: DriveReport? = null,
     val copyResult: IsoCopyResult? = null,
     val cancelRequested: Boolean = false,
+    val failed: Boolean = false,
     val text: StatusText = StatusText(R.string.progress_idle),
     val presentation: InstallProgressPresentation = InstallProgressPresenter.idle(),
 )
@@ -126,6 +127,7 @@ internal object UsbOperationStore {
         mutableState.value = current.copy(
             busy = false, waitingPermission = false, awaitingConfirmation = false,
             cancelRequested = false,
+            failed = failed || current.disconnected,
             text = if (current.disconnected) StatusText(R.string.usb_disconnected) else text,
             report = if (current.disconnected) null else report,
             copyResult = copyResult,

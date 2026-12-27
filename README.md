@@ -203,10 +203,12 @@ verification. It also remembers drive setup preferences across app restarts
 Diagnostics, and expands first-boot trust and MBR/GPT guidance. Ventoy stays at
 1.1.19.
 
-Ventoid 1.1.1 hardens the **Copy ISO** flow: temporary SAF URI grants stay
-valid while the background service runs, failure messages always disclose an
-uncleaned partial file, and Diagnostics logs omit ISO filenames and SAF URIs.
-Ventoy stays at 1.1.19, and no reformat is needed for a working drive.
+Ventoid 1.1.1 hardens the **Copy ISO** flow: temporary SAF URI grants
+(including destination tree prefix access) stay valid while the background
+service runs, failure messages always disclose an uncleaned partial file
+locally, and new copy logs plus exported Diagnostics redact ISO filenames,
+SAF URIs, and copy status details. Ventoy stays at 1.1.19, and no reformat is
+needed for a working drive.
 
 ## Install
 
