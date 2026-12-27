@@ -4,6 +4,20 @@ Tagged releases and the entries below distinguish published behavior from change
 available only in a source checkout. GitHub and F-Droid builds use separate
 signing identities.
 
+## 1.1.1
+
+- Forward the source read-only grant and destination tree read/write/prefix
+  grants separately with the background copy service start and ignore stale
+  document-picker inspection results when a newer selection replaces an
+  older one. Persistable permissions are still never taken.
+- Disclose any uncleaned `.ventoid-part` partial file on every copy failure,
+  not only on cancellation or verification failures.
+- Omit copy status details from exported Diagnostics and redact legacy 1.1.0
+  copy filenames and `content://` URIs from the log tail, and report the
+  actual temporary filename created by the document provider.
+- Fix the remote F-Droid verifier to drop a committed current-version build
+  stanza only from its disposable metadata copy.
+
 ## 1.1.0
 
 - Remember the last valid partition scheme and reserved space across app

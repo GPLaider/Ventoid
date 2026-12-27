@@ -21,6 +21,7 @@ class IsoCopyEngineTest {
         private val corruptReadbackByte: Boolean = false,
         private val renameSucceeds: Boolean = true,
         private val deleteSucceeds: Boolean = true,
+        override val tempFileNameConfirmed: Boolean = true,
     ) : IsoCopyTarget {
         override val tempFileName: String = "test.iso.ventoid-part"
 
@@ -308,11 +309,11 @@ class IsoCopyEngineTest {
     }
 
     @Test
-    fun `write IOException cleans temp and rethrows`() {
+    fun `write IOException cleans temp and wraps partial state`() {
         val bytes = payload(20)
         val target = FakeTarget(failWriteAfterBytes = 10)
 
-        val error = assertThrows(IOException::class.java) {
+        val error = assertThrows(IsoCopyIOException::class.java) {
             IsoCopyEngine.copy(
                 sourceName = "test.iso",
                 sourceSizeBytes = bytes.size.toLong(),
@@ -323,7 +324,78 @@ class IsoCopyEngineTest {
         }
 
         assertEquals("simulated write failure", error.message)
+        assertTrue(error.cause is IOException)
+        assertTrue(error.partialCleaned)
+        assertEquals(target.tempFileName, error.partialName)
         assertFalse(target.tempExists)
+        assertTrue(target.deleteCalls > 0)
+        assertEquals(0, target.commitCalls)
+    }
+
+    @Test
+    fun `write IOException reports uncleaned partial when delete fails`() {
+        val bytes = payload(20)
+        val target = FakeTarget(failWriteAfterBytes = 10, deleteSucceeds = false)
+
+        val error = assertThrows(IsoCopyIOException::class.java) {
+            IsoCopyEngine.copy(
+                sourceName = "test.iso",
+                sourceSizeBytes = bytes.size.toLong(),
+                openSource = { ByteArrayInputStream(bytes) },
+                target = target,
+                chunkSizeBytes = 4,
+            )
+        }
+
+        assertFalse(error.partialCleaned)
+        assertEquals(target.tempFileName, error.partialName)
+        assertTrue(target.tempExists)
+        assertTrue(target.deleteCalls > 0)
+        assertEquals(0, target.commitCalls)
+    }
+
+    @Test
+    fun `unconfirmed temp name is withheld when delete fails`() {
+        val bytes = payload(20)
+        val target = FakeTarget(
+            failWriteAfterBytes = 10,
+            deleteSucceeds = false,
+            tempFileNameConfirmed = false,
+        )
+
+        val error = assertThrows(IsoCopyIOException::class.java) {
+            IsoCopyEngine.copy(
+                sourceName = "test.iso",
+                sourceSizeBytes = bytes.size.toLong(),
+                openSource = { ByteArrayInputStream(bytes) },
+                target = target,
+                chunkSizeBytes = 4,
+            )
+        }
+
+        assertFalse(error.partialCleaned)
+        assertEquals("", error.partialName)
+        assertTrue(target.tempExists)
+        assertTrue(target.deleteCalls > 0)
+    }
+
+    @Test
+    fun `open IOException reports partial cleanup state`() {
+        val target = FakeTarget()
+
+        val error = assertThrows(IsoCopyIOException::class.java) {
+            IsoCopyEngine.copy(
+                sourceName = "test.iso",
+                sourceSizeBytes = 20L,
+                openSource = { throw IOException("simulated open failure") },
+                target = target,
+                chunkSizeBytes = 4,
+            )
+        }
+
+        assertEquals("simulated open failure", error.message)
+        assertTrue(error.partialCleaned)
+        assertEquals(target.tempFileName, error.partialName)
         assertTrue(target.deleteCalls > 0)
         assertEquals(0, target.commitCalls)
     }
@@ -352,11 +424,11 @@ class IsoCopyEngineTest {
     }
 
     @Test
-    fun `rename failure cleans temp and throws IOException`() {
+    fun `rename failure cleans temp and throws IsoCopyIOException`() {
         val bytes = payload(12)
         val target = FakeTarget(renameSucceeds = false)
 
-        val error = assertThrows(IOException::class.java) {
+        val error = assertThrows(IsoCopyIOException::class.java) {
             IsoCopyEngine.copy(
                 sourceName = "test.iso",
                 sourceSizeBytes = bytes.size.toLong(),
@@ -366,11 +438,35 @@ class IsoCopyEngineTest {
             )
         }
 
-        assertFalse(error is IsoCopyVerificationException)
-        assertFalse(error is IsoCopyCancelledException)
+        assertEquals("Could not finalize destination file", error.message)
+        assertTrue(error.partialCleaned)
+        assertEquals(target.tempFileName, error.partialName)
+        assertEquals(IsoCopyIOException::class.java, error.javaClass)
         assertEquals(1, target.commitCalls)
         assertTrue(target.deleteCalls > 0)
         assertFalse(target.tempExists)
+        assertNull(target.committedName)
+    }
+
+    @Test
+    fun `rename failure reports uncleaned partial when delete fails`() {
+        val bytes = payload(12)
+        val target = FakeTarget(renameSucceeds = false, deleteSucceeds = false)
+
+        val error = assertThrows(IsoCopyIOException::class.java) {
+            IsoCopyEngine.copy(
+                sourceName = "test.iso",
+                sourceSizeBytes = bytes.size.toLong(),
+                openSource = { ByteArrayInputStream(bytes) },
+                target = target,
+                chunkSizeBytes = 4,
+            )
+        }
+
+        assertFalse(error.partialCleaned)
+        assertEquals(target.tempFileName, error.partialName)
+        assertTrue(target.tempExists)
+        assertEquals(1, target.commitCalls)
         assertNull(target.committedName)
     }
 }

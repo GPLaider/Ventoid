@@ -1,0 +1,1 @@
+Ventoid 1.1.1 hardens Copy ISO: background copies keep temporary document permissions even if the screen is recreated, failure messages always disclose an uncleaned partial file, and Diagnostics logs no longer include ISO filenames or SAF URIs. Ventoy stays at 1.1.19.

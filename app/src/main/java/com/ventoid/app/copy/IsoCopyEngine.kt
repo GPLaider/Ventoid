@@ -1,6 +1,5 @@
 package com.ventoid.app.copy
 
-import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
@@ -8,6 +7,7 @@ import java.util.Locale
 
 interface IsoCopyTarget {
     val tempFileName: String
+    val tempFileNameConfirmed: Boolean get() = true
     fun openOutput(): OutputStream
     fun openReadbackInput(): InputStream
     fun commitRename(finalFileName: String): Boolean
@@ -51,12 +51,12 @@ object IsoCopyEngine {
 
         fun throwCancelled(): Nothing {
             val cleaned = cleanup()
-            throw IsoCopyCancelledException(cleaned, target.tempFileName)
+            throw IsoCopyCancelledException(cleaned, disclosedPartialName(target))
         }
 
         fun throwVerification(message: String): Nothing {
             val cleaned = cleanup()
-            throw IsoCopyVerificationException(message, cleaned, target.tempFileName)
+            throw IsoCopyVerificationException(message, cleaned, disclosedPartialName(target))
         }
 
         try {
@@ -139,12 +139,11 @@ object IsoCopyEngine {
 
             if (!target.commitRename(sourceName)) {
                 val cleaned = cleanup()
-                val suffix = if (cleaned) {
-                    "partial file ${target.tempFileName} was removed"
-                } else {
-                    "partial file ${target.tempFileName} may remain"
-                }
-                throw IOException("Could not finalize $sourceName; $suffix")
+                throw IsoCopyIOException(
+                    "Could not finalize destination file",
+                    cleaned,
+                    disclosedPartialName(target),
+                )
             }
 
             return IsoCopyResult(
@@ -158,11 +157,21 @@ object IsoCopyEngine {
             throw error
         } catch (error: IsoCopyVerificationException) {
             throw error
-        } catch (error: Exception) {
-            cleanup()
+        } catch (error: IsoCopyIOException) {
             throw error
+        } catch (error: Exception) {
+            val cleaned = cleanup()
+            throw IsoCopyIOException(
+                error.message ?: error.javaClass.simpleName,
+                cleaned,
+                disclosedPartialName(target),
+                error,
+            )
         }
     }
+
+    private fun disclosedPartialName(target: IsoCopyTarget): String =
+        if (target.tempFileNameConfirmed) target.tempFileName else ""
 
     private fun formatDigest(digest: ByteArray): String =
         digest.joinToString(separator = "") { byte -> "%02x".format(Locale.US, byte) }

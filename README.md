@@ -13,7 +13,7 @@ It is built for offline Android OTG workflows, released on F-Droid, licensed as 
 
 - **Trust at a glance:** offline, no root, no `INTERNET` permission, F-Droid source builds (`GPL-3.0-only`), and checksum-verified Ventoy 1.1.19.
 
-The latest published release is Ventoid 1.1.0. For the difference between
+The latest published release is Ventoid 1.1.1. For the difference between
 tagged releases and development changes, see the [changelog](CHANGELOG.md).
 Upcoming work and remaining release checks are tracked in the
 [roadmap](ROADMAP.md).
@@ -202,6 +202,13 @@ verification. It also remembers drive setup preferences across app restarts
 (#51), reports hexadecimal `VID:PID` identifiers and USB transport details in
 Diagnostics, and expands first-boot trust and MBR/GPT guidance. Ventoy stays at
 1.1.19.
+
+Ventoid 1.1.1 hardens the **Copy ISO** flow: temporary SAF URI grants
+(including destination tree prefix access) stay valid while the background
+service runs, failure messages always disclose an uncleaned partial file
+locally, and new copy logs plus exported Diagnostics redact ISO filenames,
+SAF URIs, and copy status details. Ventoy stays at 1.1.19, and no reformat is
+needed for a working drive.
 
 ## Install
 

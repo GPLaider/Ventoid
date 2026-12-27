@@ -139,6 +139,38 @@ PY
 prepare_fdroid_metadata() {
     generated_metadata="$result_dir/com.ventoid.app.yml"
     cp fdroiddata/metadata/com.ventoid.app.yml "$generated_metadata"
+    version_code="$(
+        sed -nE 's/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' \
+            app/build.gradle.kts \
+            | head -n 1
+    )"
+    test -n "$version_code"
+    # Remove any committed build stanza for this versionCode from the disposable
+    # copy only, so synthetic snapshots still verify after the release pin lands.
+    python3 - "$generated_metadata" "$version_code" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+path = Path(sys.argv[1])
+version_code = sys.argv[2]
+text = path.read_text(encoding="utf-8")
+pattern = re.compile(
+    r"(?ms)^  - versionName:[^\n]*\n    versionCode: (?P<code>\d+)\n.*?"
+    r"(?=^  - versionName:|^MaintainerNotes:|^AutoUpdateMode:)"
+)
+kept = []
+last = 0
+removed = False
+for match in pattern.finditer(text):
+    if match.group("code") == version_code:
+        kept.append(text[last:match.start()])
+        last = match.end()
+        removed = True
+kept.append(text[last:])
+if removed:
+    path.write_text("".join(kept), encoding="utf-8")
+PY
     pwsh -NoProfile -File scripts/Test-FdroidPreflight.ps1 \
         -Commit "$(git rev-parse HEAD)" \
         -UpdateMetadata \

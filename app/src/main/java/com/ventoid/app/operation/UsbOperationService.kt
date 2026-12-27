@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -24,6 +25,8 @@ import com.ventoid.app.MainActivity
 import com.ventoid.app.R
 import com.ventoid.app.copy.IsoCopyCancelledException
 import com.ventoid.app.copy.IsoCopyEngine
+import com.ventoid.app.copy.IsoCopyIOException
+import com.ventoid.app.copy.IsoCopyJob
 import com.ventoid.app.copy.IsoCopyOptions
 import com.ventoid.app.copy.IsoCopyPhase
 import com.ventoid.app.copy.IsoCopyPreflight
@@ -61,22 +64,86 @@ class UsbOperationService : Service() {
         private const val CHANNEL = "usb_operations"
         private const val NOTIFICATION = 41
         private const val EXTRA_ID = "operation_id"
+        private const val ACTION_ATTACH_SOURCE_GRANT = "com.ventoid.app.action.ATTACH_SOURCE_GRANT"
+
+        internal fun buildStartIntent(context: Context, id: Long, request: UsbRequest?): Intent {
+            val intent = Intent(context, UsbOperationService::class.java).putExtra(EXTRA_ID, id)
+            val job = request?.isoCopy
+            if (request?.action == UsbAction.COPY_ISO && job != null) {
+                // Carry the destination tree grant with the service start so it stays valid even
+                // if the Activity finishes or recreates while the copy runs in the background.
+                // Prefix access covers descendant document URIs created below the tree.
+                // The source document is read-only, so its grant travels separately; AMS validates
+                // every URI in a clip against all grant flags and would reject a write grant on it.
+                val treeUri = Uri.parse(job.treeUri)
+                intent.clipData = ClipData.newRawUri("iso-copy-destination", treeUri)
+                intent.addFlags(
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                        Intent.FLAG_GRANT_PREFIX_URI_PERMISSION,
+                )
+            }
+            return intent
+        }
+
+        internal fun buildSourceReadGrantIntent(context: Context, id: Long, job: IsoCopyJob): Intent {
+            val intent = Intent(context, UsbOperationService::class.java)
+                .setAction(ACTION_ATTACH_SOURCE_GRANT)
+                .putExtra(EXTRA_ID, id)
+            intent.clipData = ClipData.newRawUri("iso-copy-source", Uri.parse(job.sourceUri))
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            return intent
+        }
 
         internal fun start(context: Context, id: Long) {
             val state = UsbOperationStore.state.value
             if (state.id != id || !state.busy || state.waitingPermission || state.awaitingConfirmation) return
+            var sourceGrantSent = false
             try {
                 // UI/USB-permission-dialog initiated only. Promote before opening USB. Using
                 // startService lets a failed promotion stop cleanly (including a detach race)
                 // rather than leaving Android waiting for an impossible startForeground call.
                 // Background-start restrictions fail the pending request; they never replay it.
-                context.startService(Intent(context, UsbOperationService::class.java).putExtra(EXTRA_ID, id))
+                val request = state.request
+                val sourceJob = request?.takeIf { it.action == UsbAction.COPY_ISO }?.isoCopy
+                if (sourceJob != null) {
+                    context.startService(buildSourceReadGrantIntent(context, id, sourceJob))
+                    sourceGrantSent = true
+                }
+                context.startService(buildStartIntent(context, id, request))
             } catch (error: Exception) {
-                VentoidFileLogger.log(error)
+                if (state.request?.action == UsbAction.COPY_ISO) {
+                    VentoidFileLogger.log("Operation $id: COPY_ISO start failed: ${sanitizedCopyFailure(error)}")
+                } else {
+                    VentoidFileLogger.log(error)
+                }
                 UsbOperationStore.cancelPending(
-                    id, StatusText(R.string.operation_start_failed, listOf(error.message ?: error.javaClass.simpleName)),
+                    id,
+                    StatusText(R.string.operation_start_failed, listOf(error.message ?: error.javaClass.simpleName)),
+                    failed = true,
                 )
+                if (sourceGrantSent) {
+                    runCatching { context.stopService(Intent(context, UsbOperationService::class.java)) }
+                }
             }
+        }
+
+        private fun sanitizedCopyFailure(error: Throwable): String {
+            val classes = mutableListOf<String>()
+            var current: Throwable? = error
+            var depth = 0
+            while (current != null && depth < 8) {
+                classes += current.javaClass.simpleName
+                current = current.cause
+                depth++
+            }
+            val outcome = when (error) {
+                is IsoCopyCancelledException -> "cancelled, partialCleaned=${error.partialCleaned}"
+                is IsoCopyVerificationException -> "verification, partialCleaned=${error.partialCleaned}"
+                is IsoCopyIOException -> "copy-io, partialCleaned=${error.partialCleaned}"
+                else -> "other"
+            }
+            return "error=${classes.joinToString("<")}, outcome=$outcome"
         }
     }
 
@@ -107,6 +174,13 @@ class UsbOperationService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val id = intent?.getLongExtra(EXTRA_ID, -1) ?: -1
+        if (intent?.action == ACTION_ATTACH_SOURCE_GRANT) {
+            val current = UsbOperationStore.state.value
+            if (activeId == null && (!current.busy || current.id != id)) {
+                stopSelfResult(startId)
+            }
+            return START_NOT_STICKY
+        }
         val request = UsbOperationStore.claim(id)
         if (request == null) {
             if (activeId == null) stopSelfResult(startId)
@@ -194,7 +268,11 @@ class UsbOperationService : Service() {
                 }
             } catch (error: Exception) {
                 failure = error
-                VentoidFileLogger.log(error)
+                if (request.action == UsbAction.COPY_ISO) {
+                    VentoidFileLogger.log("Operation $id: COPY_ISO failed: ${sanitizedCopyFailure(error)}")
+                } else {
+                    VentoidFileLogger.log(error)
+                }
             }
             // Publish the result only after all USB sessions and service resources have been released.
             releaseForeground()
@@ -202,18 +280,20 @@ class UsbOperationService : Service() {
             when {
                 error is IsoCopyCancelledException -> UsbOperationStore.finish(
                     id,
-                    if (error.partialCleaned) {
-                        StatusText(R.string.copy_cancelled_cleaned)
-                    } else {
-                        StatusText(R.string.copy_cancelled_leftover, listOf(error.partialName))
+                    when {
+                        error.partialCleaned -> StatusText(R.string.copy_cancelled_cleaned)
+                        error.partialName.isNotBlank() ->
+                            StatusText(R.string.copy_cancelled_leftover, listOf(error.partialName))
+                        else -> StatusText(R.string.copy_cancelled_leftover_unknown)
                     },
                     failed = !error.partialCleaned,
                     copyResult = copyResult,
                 )
-                error is IsoCopyVerificationException -> UsbOperationStore.finish(
-                    id,
-                    StatusText(R.string.copy_failed_with_reason, listOf(failureDetail(error))),
-                    failed = true,
+                error is IsoCopyVerificationException -> finishCopyFailure(
+                    id, error, error.partialCleaned, error.partialName,
+                )
+                error is IsoCopyIOException -> finishCopyFailure(
+                    id, error, error.partialCleaned, error.partialName,
                 )
                 error != null -> UsbOperationStore.finish(
                     id, StatusText(
@@ -260,6 +340,24 @@ class UsbOperationService : Service() {
         return START_NOT_STICKY
     }
 
+    private fun finishCopyFailure(
+        id: Long,
+        error: Throwable,
+        partialCleaned: Boolean,
+        partialName: String,
+    ) {
+        val text = if (!partialCleaned) {
+            if (partialName.isNotBlank()) {
+                StatusText(R.string.copy_failed_leftover, listOf(failureDetail(error), partialName))
+            } else {
+                StatusText(R.string.copy_failed_leftover_unknown, listOf(failureDetail(error)))
+            }
+        } else {
+            StatusText(R.string.copy_failed_with_reason, listOf(failureDetail(error)))
+        }
+        UsbOperationStore.finish(id, text, failed = true)
+    }
+
     private fun failureDetail(error: Throwable): String {
         var current: Throwable? = error
         var depth = 0
@@ -296,8 +394,8 @@ class UsbOperationService : Service() {
         val job = request.isoCopy ?: throw IOException("Copy request is missing ISO details")
         UsbOperationStore.progress(id, StatusText(R.string.copy_starting))
         VentoidFileLogger.log(
-            "Operation $id: COPY_ISO, source=${job.sourceName}, size=${job.sourceSizeBytes}, " +
-                "tree=${job.treeUri}, verify=${job.verifyReadback}",
+            "Operation $id: COPY_ISO, size=${job.sourceSizeBytes}, verify=${job.verifyReadback}, " +
+                "expectedSha256=${!job.expectedSha256.isNullOrBlank()}",
         )
         val sourceUri = Uri.parse(job.sourceUri)
         val treeUri = Uri.parse(job.treeUri)
@@ -321,8 +419,12 @@ class UsbOperationService : Service() {
             sourceName = job.sourceName,
             sourceSizeBytes = job.sourceSizeBytes,
             openSource = {
-                resolver.openInputStream(sourceUri)
-                    ?: throw IOException("Could not open source file: ${job.sourceName}")
+                val stream = try {
+                    resolver.openInputStream(sourceUri)
+                } catch (error: Exception) {
+                    throw IOException("Could not open source file", error)
+                }
+                stream ?: throw IOException("Could not open source file")
             },
             target = target,
             options = normalizedOptions,
