@@ -4,6 +4,19 @@ Tagged releases and the entries below distinguish published behavior from change
 available only in a source checkout. GitHub and F-Droid builds use separate
 signing identities.
 
+## 1.1.1
+
+- Forward temporary SAF read/write URI grants with the background copy
+  service start and ignore stale document-picker inspection results when a
+  newer selection replaces an older one. Persistable permissions are still
+  never taken.
+- Disclose any uncleaned `.ventoid-part` partial file on every copy failure,
+  not only on cancellation or verification failures.
+- Keep ISO filenames and SAF URIs out of Diagnostics logs, and report the
+  actual temporary filename created by the document provider.
+- Fix the remote F-Droid verifier to drop a committed current-version build
+  stanza only from its disposable metadata copy.
+
 ## 1.1.0
 
 - Remember the last valid partition scheme and reserved space across app

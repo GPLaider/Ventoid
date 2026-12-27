@@ -44,7 +44,7 @@ object SafDocumentAccess {
                 }
             }
         } catch (error: Exception) {
-            throw IOException("Could not read source metadata for $uri", error)
+            throw IOException("Could not read source metadata", error)
         }
         if (size < 0L) {
             size = runCatching {
@@ -66,7 +66,7 @@ object SafDocumentAccess {
         val treeDocumentId = try {
             DocumentsContract.getTreeDocumentId(treeUri)
         } catch (error: Exception) {
-            throw IOException("Invalid destination tree URI: $treeUri", error)
+            throw IOException("Invalid destination folder URI", error)
         }
         val rootDocumentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocumentId)
         val label = queryDisplayName(resolver, rootDocumentUri)
@@ -93,16 +93,19 @@ object SafDocumentAccess {
         val treeDocumentId = try {
             DocumentsContract.getTreeDocumentId(treeUri)
         } catch (error: Exception) {
-            throw IOException("Invalid destination tree URI: $treeUri", error)
+            throw IOException("Invalid destination folder URI", error)
         }
         val parentDocumentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocumentId)
         val tempName = tempFileName(finalFileName)
         val tempDocumentUri = try {
             DocumentsContract.createDocument(resolver, parentDocumentUri, MIME_TYPE, tempName)
         } catch (error: Exception) {
-            throw IOException("Could not create temporary file $tempName", error)
-        } ?: throw IOException("Could not create temporary file $tempName")
-        return SafCopyTarget(context, tempDocumentUri, tempName)
+            throw IOException("Could not create temporary copy file", error)
+        } ?: throw IOException("Could not create temporary copy file")
+        val actualTempName = queryDisplayName(resolver, tempDocumentUri)
+            ?.takeIf { it.isNotBlank() }
+            ?: tempName
+        return SafCopyTarget(context, tempDocumentUri, actualTempName)
     }
 
     private fun queryDisplayName(resolver: ContentResolver, documentUri: Uri): String? {
@@ -205,7 +208,7 @@ object SafDocumentAccess {
 
         override fun openOutput(): OutputStream {
             val descriptor = resolver.openFileDescriptor(tempDocumentUri, "w")
-                ?: throw IOException("Could not open $tempFileName for writing")
+                ?: throw IOException("Could not open temporary file for writing")
             val delegate = ParcelFileDescriptor.AutoCloseOutputStream(descriptor)
             return object : OutputStream() {
                 private var closed = false
@@ -234,7 +237,7 @@ object SafDocumentAccess {
 
         override fun openReadbackInput(): InputStream {
             val descriptor = resolver.openFileDescriptor(tempDocumentUri, "r")
-                ?: throw IOException("Could not open $tempFileName for readback")
+                ?: throw IOException("Could not open temporary file for readback")
             return ParcelFileDescriptor.AutoCloseInputStream(descriptor)
         }
 

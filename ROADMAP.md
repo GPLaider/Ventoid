@@ -8,8 +8,8 @@ See [CHANGELOG.md](CHANGELOG.md) for implemented changes and
 
 | Item | State |
 | --- | --- |
-| Latest published Ventoid release | 1.1.0, versionCode 22, tag `v1.1.0` |
-| App version in this checkout | 1.1.0, versionCode 22 |
+| Latest published Ventoid release | 1.1.1, versionCode 23, tag `v1.1.1` |
+| App version in this checkout | 1.1.1, versionCode 23 |
 | Bundled Ventoy | 1.1.19 |
 | Latest upstream release checked | [Ventoy 1.1.19](https://github.com/ventoy/Ventoy/releases/tag/v1.1.19), published 2026-12-04 |
 | Next app release target | Physical OTG validation matrix completion and post-1.1.0 fixes on the libusboid engine |

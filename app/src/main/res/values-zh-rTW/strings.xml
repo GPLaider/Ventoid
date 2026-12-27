@@ -147,6 +147,7 @@
     <string name="copy_cancelled_cleaned">複製已取消，暫存檔案已刪除。</string>
     <string name="copy_cancelled_leftover">複製已取消，但無法刪除暫存檔案：%1$s</string>
     <string name="copy_failed_with_reason">複製失敗：%1$s</string>
+    <string name="copy_failed_leftover">複製失敗：%1$s。無法刪除暫存檔案：%2$s</string>
     <string name="tab_copy">複製 ISO</string>
     <string name="copy_tab_desc">使用 Android 文件選擇器將 ISO 或其他可開機映像檔複製到 Ventoy 資料分割區。不會下載任何內容，所選位置僅保留在記憶體中。</string>
     <string name="copy_pick_iso">選擇 ISO 檔案</string>

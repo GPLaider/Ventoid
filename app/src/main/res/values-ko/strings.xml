@@ -147,6 +147,7 @@
     <string name="copy_cancelled_cleaned">복사를 취소했습니다. 임시 파일을 삭제했습니다.</string>
     <string name="copy_cancelled_leftover">복사를 취소했습니다. 임시 파일을 삭제하지 못했습니다: %1$s</string>
     <string name="copy_failed_with_reason">복사 실패: %1$s</string>
+    <string name="copy_failed_leftover">복사 실패: %1$s. 임시 파일을 삭제하지 못했습니다: %2$s</string>
     <string name="tab_copy">ISO 복사</string>
     <string name="copy_tab_desc">Android 문서 선택기를 사용해 Ventoy 데이터 파티션으로 ISO나 다른 부팅 이미지를 복사합니다. 아무것도 다운로드하지 않으며 선택한 위치는 메모리에만 유지됩니다.</string>
     <string name="copy_pick_iso">ISO 파일 선택</string>

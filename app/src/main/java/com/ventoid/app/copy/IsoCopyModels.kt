@@ -77,6 +77,13 @@ class IsoCopyVerificationException(
     val partialName: String,
 ) : IOException(message)
 
+class IsoCopyIOException(
+    message: String,
+    val partialCleaned: Boolean,
+    val partialName: String,
+    cause: Throwable? = null,
+) : IOException(message, cause)
+
 data class IsoCopyJob(
     val sourceUri: String,
     val sourceName: String,

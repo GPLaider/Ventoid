@@ -125,6 +125,8 @@ class MainActivity : AppCompatActivity() {
     private var selectedToolTab = ToolTab.INSPECT
     private var selectedIsoSource: IsoSource? = null
     private var selectedIsoDestination: IsoDestination? = null
+    private var isoSourcePickGeneration = 0L
+    private var isoDestinationPickGeneration = 0L
     private var pendingDiagnostic: String? = null
     private var lastPartitionSchemeGpt = false
     private var driveSetupReady = false
@@ -725,13 +727,19 @@ class MainActivity : AppCompatActivity() {
         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }, PICK_ISO_SOURCE)
     }
 
     @Suppress("DEPRECATION")
     private fun pickCopyDestination() {
         if (UsbOperationStore.state.value.busy) return
-        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_COPY_DESTINATION)
+        startActivityForResult(
+            Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            },
+            PICK_COPY_DESTINATION,
+        )
     }
 
     @Deprecated("Uses platform document pickers for diagnostics export and ISO copy selection")
@@ -765,11 +773,12 @@ class MainActivity : AppCompatActivity() {
     private fun handleIsoSourcePicked(resultCode: Int, data: Intent?) {
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
+        val generation = ++isoSourcePickGeneration
         scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) { SafDocumentAccess.inspectSource(applicationContext, uri) }
             }.onSuccess { source ->
-                if (isDestroyed) return@onSuccess
+                if (isDestroyed || generation != isoSourcePickGeneration) return@onSuccess
                 selectedIsoSource = source
                 textCopySource.text = getString(
                     R.string.copy_source_selected,
@@ -778,16 +787,18 @@ class MainActivity : AppCompatActivity() {
                 )
                 updateControls()
             }.onFailure { error ->
-                if (!isDestroyed) {
-                    Toast.makeText(
-                        this@MainActivity,
-                        getString(
-                            R.string.copy_source_failed,
-                            error.message ?: error.javaClass.simpleName,
-                        ),
-                        Toast.LENGTH_LONG,
-                    ).show()
-                }
+                if (isDestroyed || generation != isoSourcePickGeneration) return@onFailure
+                selectedIsoSource = null
+                textCopySource.setText(R.string.copy_source_none)
+                updateControls()
+                Toast.makeText(
+                    this@MainActivity,
+                    getString(
+                        R.string.copy_source_failed,
+                        error.message ?: error.javaClass.simpleName,
+                    ),
+                    Toast.LENGTH_LONG,
+                ).show()
             }
         }
     }
@@ -795,11 +806,12 @@ class MainActivity : AppCompatActivity() {
     private fun handleCopyDestinationPicked(resultCode: Int, data: Intent?) {
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
+        val generation = ++isoDestinationPickGeneration
         scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) { SafDocumentAccess.inspectDestination(applicationContext, uri) }
             }.onSuccess { destination ->
-                if (isDestroyed) return@onSuccess
+                if (isDestroyed || generation != isoDestinationPickGeneration) return@onSuccess
                 selectedIsoDestination = destination
                 val available = destination.availableBytes?.let { formatCapacity(it) }
                     ?: getString(R.string.copy_destination_size_unknown)
@@ -810,16 +822,18 @@ class MainActivity : AppCompatActivity() {
                 )
                 updateControls()
             }.onFailure { error ->
-                if (!isDestroyed) {
-                    Toast.makeText(
-                        this@MainActivity,
-                        getString(
-                            R.string.copy_destination_failed,
-                            error.message ?: error.javaClass.simpleName,
-                        ),
-                        Toast.LENGTH_LONG,
-                    ).show()
-                }
+                if (isDestroyed || generation != isoDestinationPickGeneration) return@onFailure
+                selectedIsoDestination = null
+                textCopyDestination.setText(R.string.copy_destination_none)
+                updateControls()
+                Toast.makeText(
+                    this@MainActivity,
+                    getString(
+                        R.string.copy_destination_failed,
+                        error.message ?: error.javaClass.simpleName,
+                    ),
+                    Toast.LENGTH_LONG,
+                ).show()
             }
         }
     }
