@@ -8,16 +8,30 @@ See [CHANGELOG.md](CHANGELOG.md) for implemented changes and
 
 | Item | State |
 | --- | --- |
-| Latest published Ventoid release | 1.0.2, versionCode 21, tag `v1.0.2` |
-| App version in this checkout | 1.0.2, versionCode 21 |
+| Latest published Ventoid release | 1.1.0, versionCode 22, tag `v1.1.0` |
+| App version in this checkout | 1.1.0, versionCode 22 |
 | Bundled Ventoy | 1.1.19 |
 | Latest upstream release checked | [Ventoy 1.1.19](https://github.com/ventoy/Ventoy/releases/tag/v1.1.19), published 2026-12-04 |
-| Next app release target | Physical OTG validation and post-1.0.2 fixes on the libusboid engine |
+| Next app release target | Physical OTG validation matrix completion and post-1.1.0 fixes on the libusboid engine |
 
 Released features include drive inspection, non-destructive
 updates, ISO listing and free-space analysis, large-drive support, sampled
-readback verification, transfer estimates, reserved-space validation, and GPT
-BIOS boot repair. Updates now reject newer installed versions before writing.
+readback verification, transfer estimates, reserved-space validation, GPT
+BIOS boot repair, drive setup persistence, hex USB transport diagnostics,
+trust/setup guidance, and in-app SAF ISO copying. Updates now reject newer
+installed versions before writing.
+
+## 1.1.0 roadmap tracks
+
+Updated: 2026-12-27. All three prioritized tracks for 1.1.0 are implemented in
+this release (with physical OTG hardware matrix execution remaining open until
+run on real drives).
+
+| Priority | Track | Scope and acceptance |
+| --- | --- | --- |
+| P0 | Physical OTG validation & USB diagnostics | Complete the physical OTG matrix in [docs/OTG_VALIDATION_MATRIX.md](docs/OTG_VALIDATION_MATRIX.md): M1 `MASS_STORAGE_RESET`-refusing drive regression, M2 standard USB-A + OTG dongle MBR/UEFI/BIOS boot, M3 native USB-C/hub GPT with restart persistence and non-destructive update, and M4 disconnect/cache-sync-unsupported negative checks. Show lowercase 4-digit hex VID:PID in device names, record non-sensitive `USB transport:` open/cache-sync diagnostics in the log and diagnostics report, and collect read-only evidence with `scripts/collect-otg-verification.sh`. Acceptance: physical runs recorded per the matrix without overstating evidence; emulator and QEMU results remain separate. |
+| P1 | Trust transparency & beginner setup UX | Explain in-app why USB permission is requested, that normal use is offline, root-free, ad-free, and analytics-free, and what the bundled payload provenance and checksums mean. Add beginner setup guidance for OTG adapters/hubs, drive selection, and safe update versus erase. Acceptance: UI/help copy preserves existing privacy and evidence boundaries and introduces no network requirement. |
+| P2 | In-app SAF ISO copying with optional SHA-256 verification | Copy an ISO from Android's document provider (SAF) to the Ventoy exFAT data partition with free-space checks, interruption handling, completion verification, and optional streamed SHA-256 comparison against a user-supplied reference. Acceptance: disk-boundary and interruption tests added; existing ISO listing and offline behavior preserved. |
 
 ## Release verification and remaining checks
 
@@ -31,7 +45,8 @@ BIOS boot repair. Updates now reject newer installed versions before writing.
 - [x] Repeat the Android checks and image boot checks after the bundled-asset
   update: all 118 tests passed and eight BIOS/UEFI menu checks passed.
 - [ ] Exercise installation and update on a physical Android OTG setup, including
-  data preservation and the analysis/update UI.
+  data preservation and the analysis/update UI. Track the required cases and
+  evidence rules in [docs/OTG_VALIDATION_MATRIX.md](docs/OTG_VALIDATION_MATRIX.md).
 - [ ] Verify a supported ISO guest boot under BIOS and UEFI. Record Secure Boot
   results separately, including whether MOK enrollment was required.
 - [x] Assign app version 0.4.0/versionCode 16, write its store changelog, and

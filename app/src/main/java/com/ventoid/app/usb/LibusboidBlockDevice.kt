@@ -1,5 +1,7 @@
 package com.ventoid.app.usb
 
+import com.ventoid.app.util.VentoidFileLogger
+import io.github.gplaider.libusboid.CacheSyncUnsupportedException
 import io.github.gplaider.libusboid.ScsiBlockDevice
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -15,6 +17,7 @@ import java.nio.ByteBuffer
  */
 internal class LibusboidBlockDevice(
     private val disk: ScsiBlockDevice,
+    private val onCacheSyncOutcome: (String) -> Unit = {},
 ) : BlockDeviceDriver {
 
     init {
@@ -59,7 +62,21 @@ internal class LibusboidBlockDevice(
      * and throws CacheSyncUnsupportedException without touching the media.
      */
     private fun verifyCacheSyncSupport() {
-        disk.requireCacheSyncSupported()
+        try {
+            disk.requireCacheSyncSupported()
+        } catch (error: CacheSyncUnsupportedException) {
+            reportCacheSyncOutcome("unsupported")
+            throw error
+        } catch (error: Throwable) {
+            reportCacheSyncOutcome("failed:${error.javaClass.simpleName}")
+            throw error
+        }
+        reportCacheSyncOutcome("supported")
+    }
+
+    private fun reportCacheSyncOutcome(outcome: String) {
+        VentoidFileLogger.log("USB cache-sync preflight: $outcome")
+        runCatching { onCacheSyncOutcome(outcome) }
     }
 
     @Throws(IOException::class)

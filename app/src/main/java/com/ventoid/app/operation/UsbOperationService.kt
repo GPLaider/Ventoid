@@ -12,6 +12,7 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
+import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -21,6 +22,17 @@ import androidx.core.content.ContextCompat
 import com.ventoid.app.InstallProgressPresenter
 import com.ventoid.app.MainActivity
 import com.ventoid.app.R
+import com.ventoid.app.copy.IsoCopyCancelledException
+import com.ventoid.app.copy.IsoCopyEngine
+import com.ventoid.app.copy.IsoCopyOptions
+import com.ventoid.app.copy.IsoCopyPhase
+import com.ventoid.app.copy.IsoCopyPreflight
+import com.ventoid.app.copy.IsoCopyPreflightResult
+import com.ventoid.app.copy.IsoCopyProgress
+import com.ventoid.app.copy.IsoCopyResult
+import com.ventoid.app.copy.IsoCopyVerificationException
+import com.ventoid.app.copy.IsoSource
+import com.ventoid.app.copy.SafDocumentAccess
 import com.ventoid.app.install.InstallMessage
 import com.ventoid.app.install.InstallProgress
 import com.ventoid.app.install.InstallStage
@@ -102,9 +114,17 @@ class UsbOperationService : Service() {
         }
         activeId = id
         try {
+            val foregroundType = if (Build.VERSION.SDK_INT >= 29) {
+                if (request.action == UsbAction.COPY_ISO) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                } else {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+                }
+            } else {
+                0
+            }
             ServiceCompat.startForeground(
-                this, NOTIFICATION, notification(UsbOperationStore.state.value),
-                if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0,
+                this, NOTIFICATION, notification(UsbOperationStore.state.value), foregroundType,
             )
             wakeLock = (getSystemService(POWER_SERVICE) as PowerManager)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Ventoid:UsbOperation").apply {
@@ -120,51 +140,57 @@ class UsbOperationService : Service() {
             var report: DriveReport? = null
             var capacity: Long? = null
             var failure: Exception? = null
+            var copyResult: IsoCopyResult? = null
             try {
                 withContext(Dispatchers.IO) {
-                    val device = ensureDevicePresent(id, request)
-                    VentoidFileLogger.log("Operation $id: ${request.action}, device=${request.deviceKey}, scheme=${request.scheme}, reserve=${request.reserveSectors}")
-                    when (request.action) {
-                        UsbAction.PREPARE -> {
-                            UsbOperationStore.progress(id, StatusText(R.string.install_preflight))
-                            val session = UsbMassStorageHelper.openBlockDevice(applicationContext, device)
-                            try {
-                                if (session.blockDevice.blockSize != 512) throw IOException("Only 512-byte sectors are supported")
-                                capacity = Math.multiplyExact(session.blockDevice.blocks, session.blockDevice.blockSize.toLong())
-                            } finally {
-                                session.close()
+                    if (request.action == UsbAction.COPY_ISO) {
+                        copyResult = copyIso(id, request)
+                    } else {
+                        val device = ensureDevicePresent(id, request)
+                        VentoidFileLogger.log("Operation $id: ${request.action}, device=${request.deviceKey}, scheme=${request.scheme}, reserve=${request.reserveSectors}")
+                        when (request.action) {
+                            UsbAction.PREPARE -> {
+                                UsbOperationStore.progress(id, StatusText(R.string.install_preflight))
+                                val session = UsbMassStorageHelper.openBlockDevice(applicationContext, device)
+                                try {
+                                    if (session.blockDevice.blockSize != 512) throw IOException("Only 512-byte sectors are supported")
+                                    capacity = Math.multiplyExact(session.blockDevice.blocks, session.blockDevice.blockSize.toLong())
+                                } finally {
+                                    session.close()
+                                }
                             }
-                        }
-                        UsbAction.INSPECT -> {
-                            UsbOperationStore.progress(id, StatusText(R.string.inspect_progress))
-                            report = inspect(id, request)
-                        }
-                        UsbAction.INSTALL, UsbAction.UPDATE -> {
-                            val coordinator = VentoyInstallCoordinator(applicationContext)
-                            val meter = TransferMeter()
-                            val progress: (InstallProgress) -> Unit = { onProgress(id, it, meter) }
-                            if (request.action == UsbAction.INSTALL) {
-                                coordinator.install(
-                                    device = device, partitionScheme = request.scheme,
-                                    reserveSectors = request.reserveSectors, expectedCapacity = request.expectedCapacity,
-                                    isConnected = { UsbOperationStore.isConnected(id) }, onProgress = progress,
-                                )
-                            } else {
-                                coordinator.update(
-                                    device = device, isConnected = { UsbOperationStore.isConnected(id) },
-                                    onProgress = progress,
-                                )
+                            UsbAction.INSPECT -> {
+                                UsbOperationStore.progress(id, StatusText(R.string.inspect_progress))
+                                report = inspect(id, request)
                             }
-                            // Keep the reservation until readback analysis and session closure have finished.
-                            report = inspect(id, request)
-                            if (report?.ventoyDetected != true || report?.ventoyVersion == null ||
-                                report?.ventoyVersion != report?.bundledVersion
-                            ) {
-                                throw IOException("Final analysis could not confirm the bundled Ventoy version")
+                            UsbAction.INSTALL, UsbAction.UPDATE -> {
+                                val coordinator = VentoyInstallCoordinator(applicationContext)
+                                val meter = TransferMeter()
+                                val progress: (InstallProgress) -> Unit = { onProgress(id, it, meter) }
+                                if (request.action == UsbAction.INSTALL) {
+                                    coordinator.install(
+                                        device = device, partitionScheme = request.scheme,
+                                        reserveSectors = request.reserveSectors, expectedCapacity = request.expectedCapacity,
+                                        isConnected = { UsbOperationStore.isConnected(id) }, onProgress = progress,
+                                    )
+                                } else {
+                                    coordinator.update(
+                                        device = device, isConnected = { UsbOperationStore.isConnected(id) },
+                                        onProgress = progress,
+                                    )
+                                }
+                                // Keep the reservation until readback analysis and session closure have finished.
+                                report = inspect(id, request)
+                                if (report?.ventoyDetected != true || report?.ventoyVersion == null ||
+                                    report?.ventoyVersion != report?.bundledVersion
+                                ) {
+                                    throw IOException("Final analysis could not confirm the bundled Ventoy version")
+                                }
                             }
+                            UsbAction.COPY_ISO -> Unit
                         }
+                        ensureDevicePresent(id, request)
                     }
-                    ensureDevicePresent(id, request)
                 }
             } catch (error: Exception) {
                 failure = error
@@ -174,6 +200,21 @@ class UsbOperationService : Service() {
             releaseForeground()
             val error = failure
             when {
+                error is IsoCopyCancelledException -> UsbOperationStore.finish(
+                    id,
+                    if (error.partialCleaned) {
+                        StatusText(R.string.copy_cancelled_cleaned)
+                    } else {
+                        StatusText(R.string.copy_cancelled_leftover, listOf(error.partialName))
+                    },
+                    failed = !error.partialCleaned,
+                    copyResult = copyResult,
+                )
+                error is IsoCopyVerificationException -> UsbOperationStore.finish(
+                    id,
+                    StatusText(R.string.copy_failed_with_reason, listOf(failureDetail(error))),
+                    failed = true,
+                )
                 error != null -> UsbOperationStore.finish(
                     id, StatusText(
                         when (request.action) {
@@ -181,9 +222,29 @@ class UsbOperationService : Service() {
                             UsbAction.INSTALL -> R.string.install_failed_with_reason
                             UsbAction.INSPECT -> R.string.inspect_failed_with_reason
                             UsbAction.UPDATE -> R.string.update_failed_with_reason
+                            UsbAction.COPY_ISO -> R.string.copy_failed_with_reason
                         }, listOf(failureDetail(error)),
                     ), failed = true,
                 )
+                request.action == UsbAction.COPY_ISO -> {
+                    val result = copyResult
+                    if (result == null) {
+                        UsbOperationStore.finish(
+                            id,
+                            StatusText(R.string.copy_failed_with_reason, listOf("missing copy result")),
+                            failed = true,
+                        )
+                    } else {
+                        UsbOperationStore.finish(
+                            id,
+                            StatusText(
+                                if (result.readbackVerified) R.string.copy_success_verified else R.string.copy_success,
+                                listOf(result.finalFileName),
+                            ),
+                            copyResult = result,
+                        )
+                    }
+                }
                 capacity != null -> UsbOperationStore.awaitConfirmation(id, capacity!!)
                 else -> UsbOperationStore.finish(
                     id, StatusText(
@@ -231,6 +292,91 @@ class UsbOperationService : Service() {
         }
     }
 
+    private fun copyIso(id: Long, request: UsbRequest): IsoCopyResult {
+        val job = request.isoCopy ?: throw IOException("Copy request is missing ISO details")
+        UsbOperationStore.progress(id, StatusText(R.string.copy_starting))
+        VentoidFileLogger.log(
+            "Operation $id: COPY_ISO, source=${job.sourceName}, size=${job.sourceSizeBytes}, " +
+                "tree=${job.treeUri}, verify=${job.verifyReadback}",
+        )
+        val sourceUri = Uri.parse(job.sourceUri)
+        val treeUri = Uri.parse(job.treeUri)
+        val destination = SafDocumentAccess.inspectDestination(applicationContext, treeUri)
+        val source = IsoSource(job.sourceUri, job.sourceName, job.sourceSizeBytes)
+        val options = IsoCopyOptions(
+            verifyReadback = job.verifyReadback,
+            expectedSha256 = job.expectedSha256,
+        )
+        val normalizedOptions = when (val preflight = IsoCopyPreflight.validate(source, destination, options)) {
+            is IsoCopyPreflightResult.Blocked ->
+                throw IOException("Copy blocked: ${preflight.reason.name}")
+            is IsoCopyPreflightResult.Ready ->
+                options.copy(expectedSha256 = preflight.normalizedExpectedSha256)
+        }
+        val target = SafDocumentAccess.createCopyTarget(applicationContext, treeUri, job.sourceName)
+        val resolver = applicationContext.contentResolver
+        val copyMeter = TransferMeter()
+        val verifyMeter = TransferMeter()
+        return IsoCopyEngine.copy(
+            sourceName = job.sourceName,
+            sourceSizeBytes = job.sourceSizeBytes,
+            openSource = {
+                resolver.openInputStream(sourceUri)
+                    ?: throw IOException("Could not open source file: ${job.sourceName}")
+            },
+            target = target,
+            options = normalizedOptions,
+            isCancelled = { UsbOperationStore.isCancelRequested(id) },
+            onProgress = { progress ->
+                onCopyProgress(id, job.sourceName, progress, copyMeter, verifyMeter)
+            },
+        )
+    }
+
+    private fun onCopyProgress(
+        id: Long,
+        sourceName: String,
+        progress: IsoCopyProgress,
+        copyMeter: TransferMeter,
+        verifyMeter: TransferMeter,
+    ) {
+        val percent = if (progress.totalBytes > 0L) {
+            ((progress.bytesProcessed * 100L) / progress.totalBytes).toInt().coerceIn(0, 100)
+        } else {
+            0
+        }
+        val resource = when (progress.phase) {
+            IsoCopyPhase.COPYING -> R.string.copy_progress
+            IsoCopyPhase.VERIFYING -> R.string.copy_verifying
+        }
+        val meter = if (progress.phase == IsoCopyPhase.VERIFYING) verifyMeter else copyMeter
+        var text = StatusText(resource, listOf(sourceName, percent))
+        meter.onProgress(progress.bytesProcessed, progress.totalBytes)?.let { estimate ->
+            val rate = String.format(Locale.getDefault(), "%.1f MB/s", estimate.bytesPerSecond / 1_000_000)
+            val remaining = estimate.remainingSeconds.toLong().coerceAtLeast(1)
+            val eta = if (remaining < 90) getString(R.string.transfer_eta_seconds, remaining)
+            else getString(R.string.transfer_eta_minutes, (remaining + 30) / 60)
+            text = StatusText(
+                R.string.operation_transfer,
+                listOf(getString(resource, sourceName, percent), rate, eta),
+            )
+        }
+        UsbOperationStore.progress(id, text)
+        notifyThrottled()
+    }
+
+    private fun notifyThrottled() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastNotificationAt < 500) return
+        lastNotificationAt = now
+        val state = UsbOperationStore.state.value
+        val manager = androidx.core.app.NotificationManagerCompat.from(this)
+        if (manager.areNotificationsEnabled()) {
+            @Suppress("MissingPermission")
+            manager.notify(NOTIFICATION, notification(state))
+        }
+    }
+
     private fun onProgress(id: Long, progress: InstallProgress, meter: TransferMeter) {
         when (progress) {
             is InstallProgress.Log -> {
@@ -270,16 +416,7 @@ class UsbOperationService : Service() {
             }
             is InstallProgress.Failure -> VentoidFileLogger.log(progress.error)
         }
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (now - lastNotificationAt >= 500) {
-            lastNotificationAt = now
-            val state = UsbOperationStore.state.value
-            val manager = androidx.core.app.NotificationManagerCompat.from(this)
-            if (manager.areNotificationsEnabled()) {
-                @Suppress("MissingPermission")
-                manager.notify(NOTIFICATION, notification(state))
-            }
-        }
+        notifyThrottled()
     }
 
     private fun notification(state: UsbOperationState): Notification {

@@ -4,13 +4,15 @@ import android.content.Context
 import com.ventoid.app.InstallProgressPresentation
 import com.ventoid.app.InstallProgressPresenter
 import com.ventoid.app.R
+import com.ventoid.app.copy.IsoCopyJob
+import com.ventoid.app.copy.IsoCopyResult
 import com.ventoid.app.install.PartitionScheme
 import com.ventoid.app.inspect.DriveReport
 import com.ventoid.app.usb.UsbDeviceItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-internal enum class UsbAction { PREPARE, INSTALL, INSPECT, UPDATE }
+internal enum class UsbAction { PREPARE, INSTALL, INSPECT, UPDATE, COPY_ISO }
 
 internal data class StatusText(val resource: Int, val args: List<Any> = emptyList()) {
     fun render(context: Context): String = context.getString(resource, *args.toTypedArray())
@@ -22,6 +24,7 @@ internal data class UsbRequest(
     val scheme: PartitionScheme = PartitionScheme.MBR,
     val reserveSectors: Long = 0L,
     val expectedCapacity: Long? = null,
+    val isoCopy: IsoCopyJob? = null,
 ) {
     val deviceKey: String get() = device.connectionKey
 
@@ -42,6 +45,8 @@ internal data class UsbOperationState(
     val disconnected: Boolean = false,
     val capacity: Long? = null,
     val report: DriveReport? = null,
+    val copyResult: IsoCopyResult? = null,
+    val cancelRequested: Boolean = false,
     val text: StatusText = StatusText(R.string.progress_idle),
     val presentation: InstallProgressPresentation = InstallProgressPresenter.idle(),
 )
@@ -109,13 +114,21 @@ internal object UsbOperationStore {
     }
 
     @Synchronized
-    fun finish(id: Long, text: StatusText, report: DriveReport? = null, failed: Boolean = false) {
+    fun finish(
+        id: Long,
+        text: StatusText,
+        report: DriveReport? = null,
+        failed: Boolean = false,
+        copyResult: IsoCopyResult? = null,
+    ) {
         if (!gate.release(id)) return
         val current = mutableState.value
         mutableState.value = current.copy(
             busy = false, waitingPermission = false, awaitingConfirmation = false,
+            cancelRequested = false,
             text = if (current.disconnected) StatusText(R.string.usb_disconnected) else text,
             report = if (current.disconnected) null else report,
+            copyResult = copyResult,
             presentation = when {
                 failed || current.disconnected -> InstallProgressPresenter.failure(current.presentation)
                 current.request?.action in listOf(UsbAction.INSTALL, UsbAction.UPDATE) ->
@@ -132,8 +145,24 @@ internal object UsbOperationStore {
         val current = mutableState.value
         mutableState.value = current.copy(
             busy = false, waitingPermission = false, awaitingConfirmation = false,
+            cancelRequested = false,
             text = if (current.disconnected) StatusText(R.string.usb_disconnected) else text,
         )
+    }
+
+    @Synchronized
+    fun requestCancel(id: Long): Boolean {
+        val current = mutableState.value
+        if (current.id != id || !current.busy || current.request?.action != UsbAction.COPY_ISO) {
+            return false
+        }
+        mutableState.value = current.copy(cancelRequested = true)
+        return true
+    }
+
+    fun isCancelRequested(id: Long): Boolean {
+        val current = state.value
+        return current.id == id && current.cancelRequested
     }
 
     @Synchronized

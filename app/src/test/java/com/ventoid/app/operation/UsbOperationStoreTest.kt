@@ -5,6 +5,8 @@ import com.ventoid.app.InstallProgressPresenter
 import com.ventoid.app.InstallUiStage
 import com.ventoid.app.InstallUiStageState
 import com.ventoid.app.R
+import com.ventoid.app.copy.IsoCopyJob
+import com.ventoid.app.copy.IsoCopyResult
 import com.ventoid.app.install.InstallStage
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.*
@@ -102,5 +104,125 @@ class UsbOperationStoreTest {
         UsbOperationStore.finish(id, StatusText(R.string.update_success_log))
         assertEquals(R.string.usb_disconnected, UsbOperationStore.state.value.text.resource)
         assertNull(UsbOperationStore.state.value.report)
+    }
+
+    private fun isoCopyJob() = IsoCopyJob(
+        sourceUri = "content://source/test.iso",
+        sourceName = "test.iso",
+        sourceSizeBytes = 1024L,
+        treeUri = "content://tree/root",
+        destinationLabel = "USB drive",
+    )
+
+    private fun copyRequest() = UsbRequest(
+        UsbAction.COPY_ISO,
+        target,
+        isoCopy = isoCopyJob(),
+    )
+
+    @Test
+    fun `COPY_ISO excludes prepare update inspect and another copy while running`() {
+        val id = UsbOperationStore.reserve(copyRequest())!!
+        assertTrue(UsbOperationStore.authorize(id))
+        assertNotNull(UsbOperationStore.claim(id))
+        assertEquals(UsbAction.COPY_ISO, UsbOperationStore.state.value.request?.action)
+        assertEquals(isoCopyJob(), UsbOperationStore.state.value.request?.isoCopy)
+
+        assertNull(UsbOperationStore.reserve(UsbRequest(UsbAction.PREPARE, target)))
+        assertNull(UsbOperationStore.reserve(UsbRequest(UsbAction.UPDATE, target)))
+        assertNull(UsbOperationStore.reserve(UsbRequest(UsbAction.INSPECT, target)))
+        assertNull(UsbOperationStore.reserve(copyRequest()))
+
+        val result = IsoCopyResult("test.iso", 1024L, "A".repeat(64), true, null)
+        UsbOperationStore.finish(
+            id,
+            StatusText(R.string.copy_success_verified, listOf("test.iso")),
+            copyResult = result,
+        )
+        assertFalse(UsbOperationStore.state.value.busy)
+        assertEquals(result, UsbOperationStore.state.value.copyResult)
+
+        val next = UsbOperationStore.reserve(copyRequest())
+        assertNotNull(next)
+        assertTrue(UsbOperationStore.state.value.busy)
+        assertEquals(UsbAction.COPY_ISO, UsbOperationStore.state.value.request?.action)
+    }
+
+    @Test
+    fun `COPY_ISO is blocked by every other active operation`() {
+        for (action in listOf(UsbAction.PREPARE, UsbAction.UPDATE, UsbAction.INSPECT)) {
+            val id = UsbOperationStore.reserve(UsbRequest(action, target))!!
+            assertNotNull(id)
+            assertNull(
+                UsbOperationStore.reserve(copyRequest()),
+                "COPY_ISO must be blocked while $action is active",
+            )
+            UsbOperationStore.finish(id, StatusText(R.string.operation_cancelled))
+            assertFalse(UsbOperationStore.state.value.busy)
+        }
+    }
+
+    @Test
+    fun `requestCancel is accepted only for COPY_ISO`() {
+        for (action in listOf(UsbAction.PREPARE, UsbAction.UPDATE, UsbAction.INSPECT)) {
+            val id = UsbOperationStore.reserve(UsbRequest(action, target))!!
+            UsbOperationStore.authorize(id)
+            UsbOperationStore.claim(id)
+            assertFalse(UsbOperationStore.requestCancel(id), "Expected cancel rejected for $action")
+            assertFalse(UsbOperationStore.isCancelRequested(id))
+            assertFalse(UsbOperationStore.state.value.cancelRequested)
+            UsbOperationStore.finish(id, StatusText(R.string.operation_cancelled))
+        }
+
+        val id = UsbOperationStore.reserve(copyRequest())!!
+        UsbOperationStore.authorize(id)
+        UsbOperationStore.claim(id)
+
+        assertFalse(UsbOperationStore.requestCancel(id + 1L))
+        assertFalse(UsbOperationStore.isCancelRequested(id + 1L))
+        assertFalse(UsbOperationStore.state.value.cancelRequested)
+
+        assertTrue(UsbOperationStore.requestCancel(id))
+        assertTrue(UsbOperationStore.isCancelRequested(id))
+        assertTrue(UsbOperationStore.state.value.cancelRequested)
+        assertTrue(UsbOperationStore.state.value.busy)
+        assertNull(UsbOperationStore.reserve(UsbRequest(UsbAction.INSPECT, target)))
+
+        UsbOperationStore.finish(
+            id,
+            StatusText(R.string.copy_cancelled_cleaned),
+            copyResult = null,
+        )
+        assertFalse(UsbOperationStore.state.value.cancelRequested)
+        assertFalse(UsbOperationStore.isCancelRequested(id))
+        assertFalse(UsbOperationStore.requestCancel(id))
+    }
+
+    @Test
+    fun `finish stores the copy result and clears a pending cancel request`() {
+        val id = UsbOperationStore.reserve(copyRequest())!!
+        UsbOperationStore.authorize(id)
+        UsbOperationStore.claim(id)
+        assertTrue(UsbOperationStore.requestCancel(id))
+
+        val result = IsoCopyResult(
+            finalFileName = "test.iso",
+            bytesCopied = 1024L,
+            sourceSha256 = "B".repeat(64),
+            readbackVerified = false,
+            expectedSha256Matched = true,
+        )
+        UsbOperationStore.finish(
+            id,
+            StatusText(R.string.copy_success, listOf("test.iso")),
+            copyResult = result,
+        )
+
+        val state = UsbOperationStore.state.value
+        assertFalse(state.busy)
+        assertFalse(state.cancelRequested)
+        assertEquals(result, state.copyResult)
+        assertEquals(R.string.copy_success, state.text.resource)
+        assertFalse(UsbOperationStore.requestCancel(id))
     }
 }

@@ -116,6 +116,14 @@
                 android:layout_marginTop="@dimen/ventoid_space_compact" />
 
             <TextView
+                android:id="@+id/text_partition_scheme_help"
+                style="@style/VentoidText.Supporting"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/ventoid_space_tiny"
+                android:text="@string/partition_scheme_help_mbr" />
+
+            <TextView
                 style="@style/VentoidText.FieldLabel"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -349,6 +357,15 @@
                     android:layout_marginStart="@dimen/ventoid_space_small"
                     android:background="@drawable/tab_unselected"
                     android:text="@string/tab_update" />
+
+                <TextView
+                    android:id="@+id/tab_copy"
+                    style="@style/VentoidText.TabLabel"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_marginStart="@dimen/ventoid_space_small"
+                    android:background="@drawable/tab_unselected"
+                    android:text="@string/tab_copy" />
             </LinearLayout>
 
             <LinearLayout
@@ -417,6 +434,97 @@
                     android:layout_marginTop="@dimen/ventoid_space_compact"
                     android:enabled="false"
                     android:text="@string/update_run" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/panel_copy"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    style="@style/VentoidText.Supporting"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/ventoid_space_standard"
+                    android:text="@string/copy_tab_desc" />
+
+                <Button
+                    android:id="@+id/button_pick_iso"
+                    style="@style/VentoidButton.Secondary"
+                    android:layout_width="match_parent"
+                    android:layout_marginTop="@dimen/ventoid_space_compact"
+                    android:text="@string/copy_pick_iso" />
+
+                <TextView
+                    android:id="@+id/text_copy_source"
+                    style="@style/VentoidReadOnlyField"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/ventoid_space_compact"
+                    android:text="@string/copy_source_none" />
+
+                <Button
+                    android:id="@+id/button_pick_destination"
+                    style="@style/VentoidButton.Secondary"
+                    android:layout_width="match_parent"
+                    android:layout_marginTop="@dimen/ventoid_space_small"
+                    android:text="@string/copy_pick_destination" />
+
+                <TextView
+                    android:id="@+id/text_copy_destination"
+                    style="@style/VentoidReadOnlyField"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/ventoid_space_compact"
+                    android:text="@string/copy_destination_none" />
+
+                <CheckBox
+                    android:id="@+id/checkbox_verify_readback"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/ventoid_space_small"
+                    android:checked="false"
+                    android:text="@string/copy_verify_readback_label"
+                    android:textColor="@color/ventoid_text_primary" />
+
+                <EditText
+                    android:id="@+id/edit_expected_sha256"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/ventoid_space_compact"
+                    android:backgroundTint="@color/ventoid_primary"
+                    android:hint="@string/copy_expected_sha256_hint"
+                    android:importantForAutofill="no"
+                    android:inputType="textNoSuggestions"
+                    android:maxLines="1"
+                    android:textColor="@color/ventoid_text_primary"
+                    android:textColorHint="@color/ventoid_text_secondary" />
+
+                <TextView
+                    android:id="@+id/text_copy_status"
+                    style="@style/VentoidReadOnlyField"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/ventoid_space_small"
+                    android:text="@string/copy_status_idle" />
+
+                <Button
+                    android:id="@+id/button_start_copy"
+                    style="@style/VentoidButton.Primary"
+                    android:layout_width="match_parent"
+                    android:layout_marginTop="@dimen/ventoid_space_small"
+                    android:enabled="false"
+                    android:text="@string/copy_start" />
+
+                <Button
+                    android:id="@+id/button_cancel_copy"
+                    style="@style/VentoidButton.Secondary"
+                    android:layout_width="match_parent"
+                    android:layout_marginTop="@dimen/ventoid_space_compact"
+                    android:text="@string/copy_cancel"
+                    android:visibility="gone" />
             </LinearLayout>
         </LinearLayout>
         <Button

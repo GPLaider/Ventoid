@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">Ventoid</string>
     <string name="hero_title">Ventoid</string>
-    <string name="hero_subtitle">Android USB writer</string>
+    <string name="hero_subtitle">Offline · No root · Open source</string>
     <string name="hero_status">USB host</string>
     <string name="drive_setup_title">Drive setup</string>
     <string name="device_label">Device</string>
@@ -11,6 +11,9 @@
     <string name="partition_scheme_gpt">GPT (UEFI-focused)</string>
     <string name="partition_scheme_mbr_short">MBR</string>
     <string name="partition_scheme_gpt_short">GPT</string>
+    <string name="partition_scheme_help_mbr">MBR works with legacy BIOS and UEFI. Choose it for drives up to 2 TiB.</string>
+    <string name="partition_scheme_help_gpt">GPT is UEFI-focused. Ventoy also includes a BIOS boot path, but firmware support varies.</string>
+    <string name="partition_scheme_help_gpt_recommended">This drive is larger than 2 TiB. Switch to GPT before preparing it; MBR cannot address the whole drive.</string>
     <string name="reserved_space_title">Reserve space at end (GiB)</string>
     <string name="reserved_space_default" translatable="false">0</string>
     <string name="reserved_space_help">Leave 0 for the normal Ventoy layout. Reserving space moves VTOYEFI earlier on large drives, which can help legacy BIOSes that cannot access the end of the disk. The reserved space is left unallocated.</string>
@@ -135,4 +138,45 @@
     <string name="diagnostics_failed">Could not export diagnostics: %1$s</string>
     <string name="help_title">USB and first-boot help</string>
     <string name="help_body">1. Prepare a USB drive\nConnect a USB drive over OTG. Prepare USB erases it; Update or Repair preserves the existing data partition. Keep the drive connected until final checks finish.\n\n2. Copy your ISO files\nAfter preparation, reconnect the drive if needed. Use Android Files or another file manager to copy ISOs to the large exFAT partition, not VTOYEFI. Ventoid does not download ISOs.\n\n3. Boot your computer\nOpen its boot menu and select the USB drive. Choose an ISO in the Ventoy menu. MBR supports legacy BIOS and UEFI; GPT also has a BIOS boot path, but firmware support varies.\n\n4. Secure Boot and MOK enrollment\nSome Secure Boot computers show a verification error or MokManager on first boot. For the bundled Ventoy chain, select Enroll key from disk, open the VTOYEFI partition, and select ENROLL_THIS_KEY_IN_MOKMANAGER.cer. Review and confirm the certificate, then reboot. Menu wording varies. Only enroll a key you trust.\n\n5. If something fails\nTry another OTG adapter or a powered hub. Inspect the drive after a disconnect. Open Diagnostics to review and share the recent log. Successful preparation does not guarantee every ISO or firmware will boot.</string>
+    <string name="help_trust_section">Trust and verification\nVentoid %1$s (%2$d) · offline, no root, no INTERNET permission, no ads or analytics · GPL-3.0-only; F-Droid builds are compiled from source.\nBundled Ventoy 1.1.19 ventoy.disk.img SHA-256: %3$s</string>
+    <string name="copy_starting">Starting ISO copy…</string>
+    <string name="copy_progress">Copying %1$s · %2$d%%</string>
+    <string name="copy_verifying">Verifying %1$s · %2$d%%</string>
+    <string name="copy_success">%1$s copied to the drive.</string>
+    <string name="copy_success_verified">%1$s copied to the drive and verified by readback.</string>
+    <string name="copy_cancelled_cleaned">Copy cancelled. The partial file was removed.</string>
+    <string name="copy_cancelled_leftover">Copy cancelled. Could not remove the partial file: %1$s</string>
+    <string name="copy_failed_with_reason">Copy failed: %1$s</string>
+    <string name="tab_copy">Copy ISO</string>
+    <string name="copy_tab_desc">Copy an ISO or other bootable image to the Ventoy data partition using the Android document picker. Nothing is downloaded, and selected locations stay in memory only.</string>
+    <string name="copy_pick_iso">Choose ISO file</string>
+    <string name="copy_source_none">No source file selected.</string>
+    <string name="copy_pick_destination">Choose destination folder</string>
+    <string name="copy_destination_none">No destination folder selected.</string>
+    <string name="copy_verify_readback_label">Verify copy by reading it back</string>
+    <string name="copy_expected_sha256_hint">Expected SHA-256 (optional)</string>
+    <string name="copy_status_idle">Select a source file and destination folder.</string>
+    <string name="copy_start">Start copy</string>
+    <string name="copy_cancel">Cancel copy</string>
+    <string name="copy_source_selected">%1$s · %2$s</string>
+    <string name="copy_destination_selected">%1$s · %2$s free</string>
+    <string name="copy_destination_size_unknown">free space unknown</string>
+    <string name="copy_source_failed">Could not read the selected file: %1$s</string>
+    <string name="copy_destination_failed">Could not read the selected destination: %1$s</string>
+    <string name="copy_block_invalid_source_name">The selected file name cannot be copied.</string>
+    <string name="copy_block_empty_source">The selected file is empty or its size is unknown.</string>
+    <string name="copy_block_vtoyefi_target">Choose the large Ventoy data partition, not VTOYEFI or a tiny folder.</string>
+    <string name="copy_block_insufficient_space">Not enough free space: need %1$s, available %2$s.</string>
+    <string name="copy_block_file_exists">A file named %1$s already exists in the destination folder.</string>
+    <string name="copy_block_invalid_sha256">Expected SHA-256 must be 64 hexadecimal characters.</string>
+    <string name="copy_confirm_title">Copy ISO to the drive?</string>
+    <string name="copy_confirm_source">File: %1$s</string>
+    <string name="copy_confirm_size">Size: %1$s</string>
+    <string name="copy_confirm_destination">Destination: %1$s</string>
+    <string name="copy_confirm_readback">Readback verification: %1$s</string>
+    <string name="copy_verify_on">ON</string>
+    <string name="copy_verify_off">OFF</string>
+    <string name="copy_confirm_non_bootable">\nThis file type may not be bootable in Ventoy.</string>
+    <string name="copy_confirm_start">Start copy</string>
+    <string name="copy_result_source_sha256">Source SHA-256: %1$s</string>
 </resources>

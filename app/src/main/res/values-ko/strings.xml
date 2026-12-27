@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">Ventoid</string>
     <string name="hero_title">Ventoid</string>
-    <string name="hero_subtitle">안드로이드 USB 만들기</string>
+    <string name="hero_subtitle">오프라인 · 루팅 불필요 · 오픈소스</string>
     <string name="hero_status">USB 호스트</string>
     <string name="drive_setup_title">드라이브 설정</string>
     <string name="device_label">장치</string>
@@ -11,7 +11,11 @@
     <string name="partition_scheme_gpt">GPT (UEFI 중심)</string>
     <string name="partition_scheme_mbr_short">MBR</string>
     <string name="partition_scheme_gpt_short">GPT</string>
+    <string name="partition_scheme_help_mbr">MBR은 레거시 BIOS와 UEFI에서 모두 동작합니다. 최대 2 TiB 드라이브에 사용하세요.</string>
+    <string name="partition_scheme_help_gpt">GPT는 UEFI 중심입니다. Ventoy에 BIOS 부팅 경로도 있지만 펌웨어에 따라 지원 여부가 다릅니다.</string>
+    <string name="partition_scheme_help_gpt_recommended">이 드라이브는 2 TiB보다 큽니다. 준비하기 전에 GPT로 바꾸세요. MBR은 드라이브 전체를 다룰 수 없습니다.</string>
     <string name="reserved_space_title">드라이브 끝에 남길 공간 (GiB)</string>
+    <string name="reserved_space_default" translatable="false">0</string>
     <string name="reserved_space_help">일반적인 Ventoy 구성은 0으로 두세요. 공간을 예약하면 대용량 드라이브의 VTOYEFI 파티션이 앞쪽으로 이동하여, 디스크 끝에 접근하지 못하는 일부 레거시 BIOS에서 도움이 될 수 있습니다. 예약한 공간은 할당되지 않은 상태로 남습니다.</string>
     <string name="reserved_space_invalid">예약 공간을 0 이상의 정수 GiB로 입력하세요.</string>
     <string name="reserved_space_too_large">예약 공간 값이 너무 큽니다.</string>
@@ -134,4 +138,45 @@
     <string name="diagnostics_failed">진단 보고서를 내보내지 못했습니다: %1$s</string>
     <string name="help_title">USB 사용 및 첫 부팅 도움말</string>
     <string name="help_body">1. USB 드라이브 준비\nOTG로 USB 드라이브를 연결하세요. USB 준비는 드라이브를 지우고, 업데이트와 복구는 기존 데이터 파티션을 유지합니다. 최종 검사가 끝날 때까지 연결을 유지하세요.\n\n2. ISO 파일 복사\n준비가 끝나면 필요에 따라 드라이브를 다시 연결하세요. Android 파일 앱이나 다른 파일 관리자로 ISO를 큰 exFAT 파티션에 복사하세요. VTOYEFI에 넣으면 안 됩니다. Ventoid는 ISO를 다운로드하지 않습니다.\n\n3. 컴퓨터 부팅\nPC 부팅 메뉴에서 USB 드라이브를 선택한 뒤 Ventoy 메뉴에서 ISO를 선택하세요. MBR은 레거시 BIOS와 UEFI를 지원합니다. GPT에도 BIOS 부팅 경로가 있지만 펌웨어에 따라 지원 여부가 다릅니다.\n\n4. Secure Boot와 MOK 등록\n일부 Secure Boot PC는 첫 부팅에 검증 오류나 MokManager를 표시합니다. 앱에 포함된 Ventoy 부팅 체인의 경우 Enroll key from disk를 선택하고 VTOYEFI 파티션에서 ENROLL_THIS_KEY_IN_MOKMANAGER.cer를 고르세요. 인증서를 확인하고 등록한 뒤 재부팅하세요. 메뉴 이름은 기기에 따라 다릅니다. 신뢰하는 키만 등록하세요.\n\n5. 문제가 생겼을 때\n다른 OTG 어댑터나 전원 공급 허브를 사용해 보세요. 연결이 끊겼다면 드라이브를 다시 분석하세요. 진단 보고서에서 최근 로그를 확인하고 공유할 수 있습니다. USB 준비가 성공해도 모든 ISO와 펌웨어의 부팅을 보장하지는 않습니다.</string>
+    <string name="help_trust_section">신뢰 및 검증 정보\nVentoid %1$s (%2$d) · 오프라인, 루팅 불필요, INTERNET 권한 없음, 광고와 분석 없음 · GPL-3.0-only, F-Droid 빌드는 소스에서 직접 컴파일합니다.\n앱에 포함된 Ventoy 1.1.19 ventoy.disk.img SHA-256: %3$s</string>
+    <string name="copy_starting">ISO 복사 시작 중…</string>
+    <string name="copy_progress">%1$s 복사 중 · %2$d%%</string>
+    <string name="copy_verifying">%1$s 검증 중 · %2$d%%</string>
+    <string name="copy_success">%1$s을(를) 드라이브에 복사했습니다.</string>
+    <string name="copy_success_verified">%1$s을(를) 드라이브에 복사하고 읽기 검증을 마쳤습니다.</string>
+    <string name="copy_cancelled_cleaned">복사를 취소했습니다. 임시 파일을 삭제했습니다.</string>
+    <string name="copy_cancelled_leftover">복사를 취소했습니다. 임시 파일을 삭제하지 못했습니다: %1$s</string>
+    <string name="copy_failed_with_reason">복사 실패: %1$s</string>
+    <string name="tab_copy">ISO 복사</string>
+    <string name="copy_tab_desc">Android 문서 선택기를 사용해 Ventoy 데이터 파티션으로 ISO나 다른 부팅 이미지를 복사합니다. 아무것도 다운로드하지 않으며 선택한 위치는 메모리에만 유지됩니다.</string>
+    <string name="copy_pick_iso">ISO 파일 선택</string>
+    <string name="copy_source_none">원본 파일을 선택하지 않았습니다.</string>
+    <string name="copy_pick_destination">대상 폴더 선택</string>
+    <string name="copy_destination_none">대상 폴더를 선택하지 않았습니다.</string>
+    <string name="copy_verify_readback_label">읽기 검증으로 복사 확인</string>
+    <string name="copy_expected_sha256_hint">예상 SHA-256 (선택)</string>
+    <string name="copy_status_idle">원본 파일과 대상 폴더를 선택하세요.</string>
+    <string name="copy_start">복사 시작</string>
+    <string name="copy_cancel">복사 취소</string>
+    <string name="copy_source_selected">%1$s · %2$s</string>
+    <string name="copy_destination_selected">%1$s · %2$s 여유</string>
+    <string name="copy_destination_size_unknown">여유 공간 알 수 없음</string>
+    <string name="copy_source_failed">선택한 파일을 읽지 못했습니다: %1$s</string>
+    <string name="copy_destination_failed">선택한 대상 폴더를 읽지 못했습니다: %1$s</string>
+    <string name="copy_block_invalid_source_name">선택한 파일 이름은 복사할 수 없습니다.</string>
+    <string name="copy_block_empty_source">선택한 파일이 비어 있거나 크기를 알 수 없습니다.</string>
+    <string name="copy_block_vtoyefi_target">VTOYEFI나 작은 폴더가 아닌 큰 Ventoy 데이터 파티션을 선택하세요.</string>
+    <string name="copy_block_insufficient_space">여유 공간이 부족합니다. 필요: %1$s, 사용 가능: %2$s.</string>
+    <string name="copy_block_file_exists">대상 폴더에 %1$s 파일이 이미 있습니다.</string>
+    <string name="copy_block_invalid_sha256">예상 SHA-256은 16진수 64자여야 합니다.</string>
+    <string name="copy_confirm_title">드라이브에 ISO를 복사할까요?</string>
+    <string name="copy_confirm_source">파일: %1$s</string>
+    <string name="copy_confirm_size">크기: %1$s</string>
+    <string name="copy_confirm_destination">대상: %1$s</string>
+    <string name="copy_confirm_readback">읽기 검증: %1$s</string>
+    <string name="copy_verify_on">켜짐</string>
+    <string name="copy_verify_off">꺼짐</string>
+    <string name="copy_confirm_non_bootable">\n이 파일 형식은 Ventoy에서 부팅되지 않을 수 있습니다.</string>
+    <string name="copy_confirm_start">복사 시작</string>
+    <string name="copy_result_source_sha256">원본 SHA-256: %1$s</string>
 </resources>

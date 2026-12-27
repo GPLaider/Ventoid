@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">Ventoid</string>
     <string name="hero_title">Ventoid</string>
-    <string name="hero_subtitle">Android USB 寫入工具</string>
+    <string name="hero_subtitle">離線 · 免 Root · 開源</string>
     <string name="hero_status">USB 主機</string>
     <string name="drive_setup_title">磁碟機設定</string>
     <string name="device_label">裝置</string>
@@ -11,7 +11,11 @@
     <string name="partition_scheme_gpt">GPT（以 UEFI 為主）</string>
     <string name="partition_scheme_mbr_short">MBR</string>
     <string name="partition_scheme_gpt_short">GPT</string>
+    <string name="partition_scheme_help_mbr">MBR 同時支援傳統 BIOS 與 UEFI。磁碟機不超過 2 TiB 時可選用。</string>
+    <string name="partition_scheme_help_gpt">GPT 以 UEFI 為主。Ventoy 也提供 BIOS 開機路徑，但韌體支援程度不一。</string>
+    <string name="partition_scheme_help_gpt_recommended">此磁碟機容量超過 2 TiB。準備前請改用 GPT；MBR 無法涵蓋整台磁碟機。</string>
     <string name="reserved_space_title">在磁碟機尾端保留空間 (GiB)</string>
+    <string name="reserved_space_default" translatable="false">0</string>
     <string name="reserved_space_help">維持 0 即採用一般的 Ventoy 版面。在大容量磁碟機上保留空間，會讓 VTOYEFI 往前移，有助於無法存取磁碟尾端的舊式 BIOS。保留的空間會維持未分配狀態。</string>
     <string name="reserved_space_invalid">請輸入以 GiB 為單位的保留空間整數（0 或更大）。</string>
     <string name="reserved_space_too_large">保留空間的數值過大。</string>
@@ -134,4 +138,45 @@
     <string name="diagnostics_failed">無法匯出診斷報告：%1$s</string>
     <string name="help_title">USB 與首次開機說明</string>
     <string name="help_body">1. 準備 USB 磁碟機\n透過 OTG 連接 USB 磁碟機。「準備 USB」會清除磁碟機；「更新」或「修復」則會保留現有的資料分割區。在最後檢查完成前，請保持磁碟機連接。\n\n2. 複製 ISO 檔案\n準備完成後，必要時請重新連接磁碟機。使用「檔案」應用程式或其他檔案管理員，將 ISO 複製到容量較大的 exFAT 分割區，而不是 VTOYEFI。Ventoid 不會下載 ISO。\n\n3. 啟動電腦\n開啟電腦的開機選單並選擇 USB 磁碟機，再於 Ventoy 選單中選擇 ISO。MBR 支援傳統 BIOS 與 UEFI；GPT 同樣有 BIOS 開機路徑，但韌體的支援程度不一。\n\n4. Secure Boot 與 MOK 註冊\n部分啟用 Secure Boot 的電腦在首次開機時會顯示驗證錯誤或 MokManager。對於內建的 Ventoy 開機鏈，請選擇 Enroll key from disk，開啟 VTOYEFI 分割區，並選取 ENROLL_THIS_KEY_IN_MOKMANAGER.cer。檢查並確認憑證後重新開機。選單文字可能不同。請只註冊你信任的金鑰。\n\n5. 發生問題時\n請嘗試其他 OTG 轉接器或有外接電源的集線器。中斷連線後請重新分析磁碟機。開啟「診斷」即可檢查並分享最近的記錄。成功完成準備，並不保證所有 ISO 與韌體都能開機。</string>
+    <string name="help_trust_section">信任與驗證\nVentoid %1$s (%2$d) · 離線、免 Root、沒有 INTERNET 權限、無廣告與分析 · GPL-3.0-only，F-Droid 版本由原始碼建置。\n內建 Ventoy 1.1.19 ventoy.disk.img SHA-256：%3$s</string>
+    <string name="copy_starting">正在開始複製 ISO…</string>
+    <string name="copy_progress">正在複製 %1$s · %2$d%%</string>
+    <string name="copy_verifying">正在驗證 %1$s · %2$d%%</string>
+    <string name="copy_success">已將 %1$s 複製到磁碟機。</string>
+    <string name="copy_success_verified">已將 %1$s 複製到磁碟機並通過讀回驗證。</string>
+    <string name="copy_cancelled_cleaned">複製已取消，暫存檔案已刪除。</string>
+    <string name="copy_cancelled_leftover">複製已取消，但無法刪除暫存檔案：%1$s</string>
+    <string name="copy_failed_with_reason">複製失敗：%1$s</string>
+    <string name="tab_copy">複製 ISO</string>
+    <string name="copy_tab_desc">使用 Android 文件選擇器將 ISO 或其他可開機映像檔複製到 Ventoy 資料分割區。不會下載任何內容，所選位置僅保留在記憶體中。</string>
+    <string name="copy_pick_iso">選擇 ISO 檔案</string>
+    <string name="copy_source_none">尚未選擇來源檔案。</string>
+    <string name="copy_pick_destination">選擇目的資料夾</string>
+    <string name="copy_destination_none">尚未選擇目的資料夾。</string>
+    <string name="copy_verify_readback_label">透過讀回驗證副本</string>
+    <string name="copy_expected_sha256_hint">預期 SHA-256（選填）</string>
+    <string name="copy_status_idle">請選擇來源檔案與目的資料夾。</string>
+    <string name="copy_start">開始複製</string>
+    <string name="copy_cancel">取消複製</string>
+    <string name="copy_source_selected">%1$s · %2$s</string>
+    <string name="copy_destination_selected">%1$s · 可用 %2$s</string>
+    <string name="copy_destination_size_unknown">可用空間未知</string>
+    <string name="copy_source_failed">無法讀取所選檔案：%1$s</string>
+    <string name="copy_destination_failed">無法讀取所選目的資料夾：%1$s</string>
+    <string name="copy_block_invalid_source_name">無法複製所選檔案名稱。</string>
+    <string name="copy_block_empty_source">所選檔案為空或大小未知。</string>
+    <string name="copy_block_vtoyefi_target">請選擇較大的 Ventoy 資料分割區，而不是 VTOYEFI 或很小的資料夾。</string>
+    <string name="copy_block_insufficient_space">可用空間不足：需要 %1$s，可用 %2$s。</string>
+    <string name="copy_block_file_exists">目的資料夾中已有名為 %1$s 的檔案。</string>
+    <string name="copy_block_invalid_sha256">預期 SHA-256 必須為 64 個十六進位字元。</string>
+    <string name="copy_confirm_title">要將 ISO 複製到磁碟機嗎？</string>
+    <string name="copy_confirm_source">檔案：%1$s</string>
+    <string name="copy_confirm_size">大小：%1$s</string>
+    <string name="copy_confirm_destination">目的：%1$s</string>
+    <string name="copy_confirm_readback">讀回驗證：%1$s</string>
+    <string name="copy_verify_on">開啟</string>
+    <string name="copy_verify_off">關閉</string>
+    <string name="copy_confirm_non_bootable">\n此檔案類型在 Ventoy 中可能無法開機。</string>
+    <string name="copy_confirm_start">開始複製</string>
+    <string name="copy_result_source_sha256">來源 SHA-256：%1$s</string>
 </resources>

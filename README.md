@@ -11,7 +11,9 @@ Ventoid turns an Android phone into a practical Ventoy-style USB preparation too
 
 It is built for offline Android OTG workflows, released on F-Droid, licensed as `GPL-3.0-only`, and includes no ads, no analytics, and no network dependency for normal use.
 
-The latest published release is Ventoid 1.0.2. For the difference between
+- **Trust at a glance:** offline, no root, no `INTERNET` permission, F-Droid source builds (`GPL-3.0-only`), and checksum-verified Ventoy 1.1.19.
+
+The latest published release is Ventoid 1.1.0. For the difference between
 tagged releases and development changes, see the [changelog](CHANGELOG.md).
 Upcoming work and remaining release checks are tracked in the
 [roadmap](ROADMAP.md).
@@ -29,6 +31,11 @@ Upcoming work and remaining release checks are tracked in the
 - Users who want a GPL-compliant, offline, ad-free USB preparation tool
 
 ## Quick Start
+
+| Partition scheme | Choose it when |
+| --- | --- |
+| MBR | Default for drives up to 2 TiB; boots legacy BIOS and UEFI. |
+| GPT | Recommended for drives larger than 2 TiB; UEFI-focused, with a BIOS path whose firmware support varies. |
 
 1. Install Ventoid from [F-Droid](https://f-droid.org/packages/com.ventoid.app/) or [GitHub Releases](https://github.com/GPLaider/Ventoid/releases/latest).
 2. Connect a USB drive using Android OTG.
@@ -187,6 +194,14 @@ written. The erase-and-install action is clearly labeled, and Ventoy stays at
 1.1.19. Update the app, and no reformat is needed for a working drive. For an
 existing Ventoy drive, analyze it and use Update, avoid Erase and install, and
 back up important data.
+
+Ventoid 1.1.0 adds an in-app **Copy ISO** tab that copies ISO and other bootable
+image files to a Ventoy data partition through the Android Storage Access
+Framework, with opt-in readback verification and optional expected SHA-256
+verification. It also remembers drive setup preferences across app restarts
+(#51), reports hexadecimal `VID:PID` identifiers and USB transport details in
+Diagnostics, and expands first-boot trust and MBR/GPT guidance. Ventoy stays at
+1.1.19.
 
 ## Install
 
