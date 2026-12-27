@@ -17,6 +17,7 @@ import android.os.Bundle
 import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ScrollView
 import android.widget.Spinner
@@ -32,6 +33,14 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
 import androidx.core.widget.doAfterTextChanged
+import com.ventoid.app.copy.IsoCopyBlockReason
+import com.ventoid.app.copy.IsoCopyJob
+import com.ventoid.app.copy.IsoCopyOptions
+import com.ventoid.app.copy.IsoCopyPreflight
+import com.ventoid.app.copy.IsoCopyPreflightResult
+import com.ventoid.app.copy.IsoDestination
+import com.ventoid.app.copy.IsoSource
+import com.ventoid.app.copy.SafDocumentAccess
 import com.ventoid.app.install.InstallerAssets
 import com.ventoid.app.install.PartitionScheme
 import com.ventoid.app.installer.VentoyConstants
@@ -45,6 +54,7 @@ import com.ventoid.app.operation.UsbOperationState
 import com.ventoid.app.operation.UsbOperationStore
 import com.ventoid.app.operation.UsbPermissionReceiver
 import com.ventoid.app.operation.UsbRequest
+import com.ventoid.app.operation.UsbTarget
 import com.ventoid.app.usb.UsbDeviceItem
 import com.ventoid.app.usb.UsbMassStorageHelper
 import com.ventoid.app.util.VentoidFileLogger
@@ -62,14 +72,19 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val PREVIEW_IMAGE_COUNT = 5
         private const val SAVE_DIAGNOSTIC = 41
+        private const val PICK_ISO_SOURCE = 43
+        private const val PICK_COPY_DESTINATION = 44
         private const val PREF_PARTITION_SCHEME_GPT = "partition_scheme_gpt"
         private const val PREF_RESERVED_SPACE_GIB = "reserved_space_gib"
         @Volatile
         private var cachedSecureBootSupport: InstallerAssets.SecureBootSupport? = null
     }
 
+    private enum class ToolTab { INSPECT, UPDATE, COPY }
+
     private lateinit var spinnerUsb: Spinner
     private lateinit var spinnerPartitionScheme: Spinner
+    private lateinit var textPartitionSchemeHelp: TextView
     private lateinit var editReservedSpace: EditText
     private lateinit var buttonRefresh: Button
     private lateinit var buttonInstall: Button
@@ -78,10 +93,21 @@ class MainActivity : AppCompatActivity() {
     private lateinit var buttonUpdate: Button
     private lateinit var tabInspect: TextView
     private lateinit var tabUpdate: TextView
+    private lateinit var tabCopy: TextView
     private lateinit var panelInspect: View
     private lateinit var panelUpdate: View
+    private lateinit var panelCopy: View
     private lateinit var textInspectResult: TextView
     private lateinit var textUpdateStatus: TextView
+    private lateinit var buttonPickIso: Button
+    private lateinit var buttonPickDestination: Button
+    private lateinit var textCopySource: TextView
+    private lateinit var textCopyDestination: TextView
+    private lateinit var checkboxVerifyReadback: CheckBox
+    private lateinit var editExpectedSha256: EditText
+    private lateinit var textCopyStatus: TextView
+    private lateinit var buttonStartCopy: Button
+    private lateinit var buttonCancelCopy: Button
     private lateinit var textStageTitle: TextView
     private lateinit var textSecureBootStatus: TextView
     private lateinit var installStageLabels: List<TextView>
@@ -96,7 +122,9 @@ class MainActivity : AppCompatActivity() {
     private var installProgressPresentation = InstallProgressPresenter.idle()
     private var confirmationDialog: AlertDialog? = null
     private var imageBrowserDialog: AlertDialog? = null
-    private var inspectTabSelected = true
+    private var selectedToolTab = ToolTab.INSPECT
+    private var selectedIsoSource: IsoSource? = null
+    private var selectedIsoDestination: IsoDestination? = null
     private var pendingDiagnostic: String? = null
     private var lastPartitionSchemeGpt = false
     private var driveSetupReady = false
@@ -125,6 +153,7 @@ class MainActivity : AppCompatActivity() {
 
         spinnerUsb = findViewById(R.id.spinner_usb)
         spinnerPartitionScheme = findViewById(R.id.spinner_partition_scheme)
+        textPartitionSchemeHelp = findViewById(R.id.text_partition_scheme_help)
         editReservedSpace = findViewById(R.id.edit_reserved_space)
         buttonRefresh = findViewById(R.id.button_refresh)
         buttonInstall = findViewById(R.id.button_install)
@@ -133,10 +162,21 @@ class MainActivity : AppCompatActivity() {
         buttonUpdate = findViewById(R.id.button_update)
         tabInspect = findViewById(R.id.tab_inspect)
         tabUpdate = findViewById(R.id.tab_update)
+        tabCopy = findViewById(R.id.tab_copy)
         panelInspect = findViewById(R.id.panel_inspect)
         panelUpdate = findViewById(R.id.panel_update)
+        panelCopy = findViewById(R.id.panel_copy)
         textInspectResult = findViewById(R.id.text_inspect_result)
         textUpdateStatus = findViewById(R.id.text_update_status)
+        buttonPickIso = findViewById(R.id.button_pick_iso)
+        buttonPickDestination = findViewById(R.id.button_pick_destination)
+        textCopySource = findViewById(R.id.text_copy_source)
+        textCopyDestination = findViewById(R.id.text_copy_destination)
+        checkboxVerifyReadback = findViewById(R.id.checkbox_verify_readback)
+        editExpectedSha256 = findViewById(R.id.edit_expected_sha256)
+        textCopyStatus = findViewById(R.id.text_copy_status)
+        buttonStartCopy = findViewById(R.id.button_start_copy)
+        buttonCancelCopy = findViewById(R.id.button_cancel_copy)
         textStageTitle = findViewById(R.id.text_stage_title)
         textSecureBootStatus = findViewById(R.id.text_secure_boot_status)
         installStageLabels = listOf(
@@ -156,16 +196,24 @@ class MainActivity : AppCompatActivity() {
         renderInstallProgress(InstallProgressPresenter.idle())
 
         setupPartitionSchemeSpinner(savedInstanceState)
+        updatePartitionSchemeGuidance()
         refreshSecureBootStatus()
 
         buttonRefresh.setOnClickListener { refreshDeviceList() }
         buttonInstall.setOnClickListener { onInstallClicked() }
         buttonInspect.setOnClickListener { onInspectClicked() }
         buttonUpdate.setOnClickListener { onUpdateClicked() }
-        tabInspect.setOnClickListener { selectTab(inspect = true) }
-        tabUpdate.setOnClickListener { selectTab(inspect = false) }
+        tabInspect.setOnClickListener { selectTab(ToolTab.INSPECT) }
+        tabUpdate.setOnClickListener { selectTab(ToolTab.UPDATE) }
+        tabCopy.setOnClickListener { selectTab(ToolTab.COPY) }
         buttonBrowseImages.setOnClickListener { showImageBrowser() }
-        selectTab(inspect = true)
+        buttonPickIso.setOnClickListener { pickIsoSource() }
+        buttonPickDestination.setOnClickListener { pickCopyDestination() }
+        buttonStartCopy.setOnClickListener { onStartCopyClicked() }
+        buttonCancelCopy.setOnClickListener {
+            UsbOperationStore.requestCancel(UsbOperationStore.state.value.id)
+        }
+        selectTab(ToolTab.INSPECT)
 
         spinnerUsb.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
@@ -186,32 +234,45 @@ class MainActivity : AppCompatActivity() {
             UsbOperationStore.cancelPending(UsbOperationStore.state.value.id)
         }
         pendingDiagnostic = savedInstanceState?.getString("pending_diagnostic")
-        selectTab(savedInstanceState?.getBoolean("inspect_tab", true) ?: true)
+        val restoredTab = savedInstanceState?.getString("selected_tool_tab")
+            ?.let { name -> ToolTab.values().firstOrNull { it.name == name } }
+            ?: ToolTab.INSPECT
+        selectTab(restoredTab)
         refreshDeviceList()
     }
 
-    private fun selectTab(inspect: Boolean) {
-        inspectTabSelected = inspect
+    private fun selectTab(tab: ToolTab) {
+        selectedToolTab = tab
         tabInspect.setBackgroundResource(
-            if (inspect) R.drawable.tab_selected else R.drawable.tab_unselected
+            if (tab == ToolTab.INSPECT) R.drawable.tab_selected else R.drawable.tab_unselected
         )
         tabUpdate.setBackgroundResource(
-            if (inspect) R.drawable.tab_unselected else R.drawable.tab_selected
+            if (tab == ToolTab.UPDATE) R.drawable.tab_selected else R.drawable.tab_unselected
+        )
+        tabCopy.setBackgroundResource(
+            if (tab == ToolTab.COPY) R.drawable.tab_selected else R.drawable.tab_unselected
         )
         tabInspect.setTextColor(
             ContextCompat.getColor(
                 this,
-                if (inspect) R.color.ventoid_primary else R.color.ventoid_text_secondary,
+                if (tab == ToolTab.INSPECT) R.color.ventoid_primary else R.color.ventoid_text_secondary,
             )
         )
         tabUpdate.setTextColor(
             ContextCompat.getColor(
                 this,
-                if (inspect) R.color.ventoid_text_secondary else R.color.ventoid_primary,
+                if (tab == ToolTab.UPDATE) R.color.ventoid_primary else R.color.ventoid_text_secondary,
             )
         )
-        panelInspect.visibility = if (inspect) View.VISIBLE else View.GONE
-        panelUpdate.visibility = if (inspect) View.GONE else View.VISIBLE
+        tabCopy.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (tab == ToolTab.COPY) R.color.ventoid_primary else R.color.ventoid_text_secondary,
+            )
+        )
+        panelInspect.visibility = if (tab == ToolTab.INSPECT) View.VISIBLE else View.GONE
+        panelUpdate.visibility = if (tab == ToolTab.UPDATE) View.VISIBLE else View.GONE
+        panelCopy.visibility = if (tab == ToolTab.COPY) View.VISIBLE else View.GONE
     }
 
     @Suppress("DEPRECATION")
@@ -265,6 +326,7 @@ class MainActivity : AppCompatActivity() {
                     position: Int,
                     id: Long,
                 ) {
+                    updatePartitionSchemeGuidance()
                     if (!driveSetupReady) return
                     val gpt = PartitionScheme.fromSpinnerPosition(position).useGpt
                     if (gpt != lastPartitionSchemeGpt) {
@@ -292,6 +354,27 @@ class MainActivity : AppCompatActivity() {
     override fun onPostResume() {
         super.onPostResume()
         driveSetupReady = true
+        updatePartitionSchemeGuidance()
+    }
+
+    private fun updatePartitionSchemeGuidance() {
+        if (!::spinnerPartitionScheme.isInitialized || !::textPartitionSchemeHelp.isInitialized) return
+        val scheme = selectedPartitionScheme()
+        val gptRecommended = lastReport?.gptRecommended == true
+        val textRes: Int
+        val colorRes: Int
+        if (gptRecommended && scheme == PartitionScheme.MBR) {
+            textRes = R.string.partition_scheme_help_gpt_recommended
+            colorRes = R.color.ventoid_warning
+        } else if (scheme == PartitionScheme.GPT) {
+            textRes = R.string.partition_scheme_help_gpt
+            colorRes = R.color.ventoid_text_secondary
+        } else {
+            textRes = R.string.partition_scheme_help_mbr
+            colorRes = R.color.ventoid_text_secondary
+        }
+        textPartitionSchemeHelp.setText(textRes)
+        textPartitionSchemeHelp.setTextColor(ContextCompat.getColor(this, colorRes))
     }
 
     private fun refreshSecureBootStatus() {
@@ -360,7 +443,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putBoolean("inspect_tab", inspectTabSelected)
+        outState.putString("selected_tool_tab", selectedToolTab.name)
         outState.putString("pending_diagnostic", pendingDiagnostic)
         super.onSaveInstanceState(outState)
     }
@@ -379,6 +462,7 @@ class MainActivity : AppCompatActivity() {
         buttonBrowseImages.visibility = View.GONE
         textUpdateStatus.setText(R.string.update_status_none)
         buttonUpdate.setText(R.string.update_run)
+        updatePartitionSchemeGuidance()
         updateControls()
     }
 
@@ -394,6 +478,17 @@ class MainActivity : AppCompatActivity() {
         spinnerUsb.isEnabled = enabled
         spinnerPartitionScheme.isEnabled = !state.busy
         editReservedSpace.isEnabled = !state.busy
+        buttonPickIso.isEnabled = !state.busy
+        buttonPickDestination.isEnabled = !state.busy
+        checkboxVerifyReadback.isEnabled = !state.busy
+        editExpectedSha256.isEnabled = !state.busy
+        buttonStartCopy.isEnabled = !state.busy && selectedIsoSource != null && selectedIsoDestination != null
+        buttonCancelCopy.visibility =
+            if (state.busy && state.request?.action == UsbAction.COPY_ISO && !state.cancelRequested) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
         findViewById<Button>(R.id.button_cancel_pending).visibility =
             if (state.waitingPermission || state.awaitingConfirmation) View.VISIBLE else View.GONE
     }
@@ -434,6 +529,12 @@ class MainActivity : AppCompatActivity() {
             textStageTitle.setText(if (deviceList.isEmpty()) R.string.usb_device_none else R.string.progress_idle)
         }
         renderInstallProgress(if (showOperation) state.presentation else InstallProgressPresenter.idle())
+        if (request?.action == UsbAction.COPY_ISO) {
+            val status = state.text.render(this)
+            textCopyStatus.text = state.copyResult?.let { result ->
+                status + "\n" + getString(R.string.copy_result_source_sha256, result.sourceSha256)
+            } ?: status
+        }
         updateControls()
         if (state.awaitingConfirmation && !state.disconnected && confirmationDialog == null) {
             showInstallConfirmation(state)
@@ -525,6 +626,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderInspectReport(report: DriveReport) {
         lastReport = report
+        updatePartitionSchemeGuidance()
         textInspectResult.text = buildInspectReportText(report)
         buttonBrowseImages.visibility =
             if (report.dataPartition?.bootableImages?.isNotEmpty() == true) View.VISIBLE else View.GONE
@@ -545,7 +647,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showBootHelp() {
-        AlertDialog.Builder(this).setTitle(R.string.help_title).setMessage(R.string.help_body)
+        val ventoySha256 = cachedSecureBootSupport?.ventoyDiskSha256
+            ?: getString(R.string.secure_boot_checking)
+        val trustSection = getString(
+            R.string.help_trust_section,
+            BuildConfig.VERSION_NAME,
+            BuildConfig.VERSION_CODE,
+            ventoySha256,
+        )
+        AlertDialog.Builder(this).setTitle(R.string.help_title)
+            .setMessage(getString(R.string.help_body) + "\n\n" + trustSection)
             .setPositiveButton(android.R.string.ok, null).show()
     }
 
@@ -561,7 +672,12 @@ class MainActivity : AppCompatActivity() {
                 state.request?.action?.name ?: "-", state.text.render(this@MainActivity),
             )
             val content = withContext(Dispatchers.IO) {
+                val usbTransport = UsbMassStorageHelper.lastUsbSessionDiagnostic
+                    ?.formatSummary()
+                    ?.let { "$it\n\n" }
+                    .orEmpty()
                 header + "\n\n" + (report?.let { "Capacity: ${it.capacityBytes}; Ventoy: ${it.ventoyVersion}; layout: ${it.partitionStyle}\n\n" } ?: "") +
+                    usbTransport +
                     VentoidFileLogger.readTail(applicationContext)
             }
             val text = TextView(this@MainActivity).apply {
@@ -603,10 +719,32 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    @Deprecated("Uses the platform document picker for a single export")
+    @Suppress("DEPRECATION")
+    private fun pickIsoSource() {
+        if (UsbOperationStore.state.value.busy) return
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }, PICK_ISO_SOURCE)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun pickCopyDestination() {
+        if (UsbOperationStore.state.value.busy) return
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_COPY_DESTINATION)
+    }
+
+    @Deprecated("Uses platform document pickers for diagnostics export and ISO copy selection")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != SAVE_DIAGNOSTIC) return
+        when (requestCode) {
+            SAVE_DIAGNOSTIC -> handleDiagnosticSaved(resultCode, data)
+            PICK_ISO_SOURCE -> handleIsoSourcePicked(resultCode, data)
+            PICK_COPY_DESTINATION -> handleCopyDestinationPicked(resultCode, data)
+        }
+    }
+
+    private fun handleDiagnosticSaved(resultCode: Int, data: Intent?) {
         val content = pendingDiagnostic
         pendingDiagnostic = null
         val uri = data?.data
@@ -622,6 +760,155 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this@MainActivity, getString(R.string.diagnostics_failed, error.message ?: ""), Toast.LENGTH_LONG).show()
             }
         }
+    }
+
+    private fun handleIsoSourcePicked(resultCode: Int, data: Intent?) {
+        if (resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { SafDocumentAccess.inspectSource(applicationContext, uri) }
+            }.onSuccess { source ->
+                if (isDestroyed) return@onSuccess
+                selectedIsoSource = source
+                textCopySource.text = getString(
+                    R.string.copy_source_selected,
+                    source.displayName,
+                    formatCapacity(source.sizeBytes),
+                )
+                updateControls()
+            }.onFailure { error ->
+                if (!isDestroyed) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        getString(
+                            R.string.copy_source_failed,
+                            error.message ?: error.javaClass.simpleName,
+                        ),
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            }
+        }
+    }
+
+    private fun handleCopyDestinationPicked(resultCode: Int, data: Intent?) {
+        if (resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { SafDocumentAccess.inspectDestination(applicationContext, uri) }
+            }.onSuccess { destination ->
+                if (isDestroyed) return@onSuccess
+                selectedIsoDestination = destination
+                val available = destination.availableBytes?.let { formatCapacity(it) }
+                    ?: getString(R.string.copy_destination_size_unknown)
+                textCopyDestination.text = getString(
+                    R.string.copy_destination_selected,
+                    destination.label,
+                    available,
+                )
+                updateControls()
+            }.onFailure { error ->
+                if (!isDestroyed) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        getString(
+                            R.string.copy_destination_failed,
+                            error.message ?: error.javaClass.simpleName,
+                        ),
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            }
+        }
+    }
+
+    private fun onStartCopyClicked() {
+        if (UsbOperationStore.state.value.busy) return
+        val source = selectedIsoSource ?: return
+        val destination = selectedIsoDestination ?: return
+        val options = IsoCopyOptions(
+            verifyReadback = checkboxVerifyReadback.isChecked,
+            expectedSha256 = editExpectedSha256.text?.toString()?.trim()?.ifEmpty { null },
+        )
+        when (val preflight = IsoCopyPreflight.validate(source, destination, options)) {
+            is IsoCopyPreflightResult.Blocked -> {
+                val message = copyBlockReasonText(preflight, source)
+                textCopyStatus.text = message
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            }
+            is IsoCopyPreflightResult.Ready -> showCopyConfirmation(
+                source,
+                destination,
+                preflight,
+                options,
+            )
+        }
+    }
+
+    private fun copyBlockReasonText(
+        blocked: IsoCopyPreflightResult.Blocked,
+        source: IsoSource,
+    ): String {
+        return when (blocked.reason) {
+            IsoCopyBlockReason.INVALID_SOURCE_NAME -> getString(R.string.copy_block_invalid_source_name)
+            IsoCopyBlockReason.EMPTY_SOURCE -> getString(R.string.copy_block_empty_source)
+            IsoCopyBlockReason.VTOYEFI_TARGET -> getString(R.string.copy_block_vtoyefi_target)
+            IsoCopyBlockReason.INSUFFICIENT_SPACE -> getString(
+                R.string.copy_block_insufficient_space,
+                formatCapacity(blocked.requiredBytes ?: 0L),
+                formatCapacity(blocked.availableBytes ?: 0L),
+            )
+            IsoCopyBlockReason.FILE_ALREADY_EXISTS ->
+                getString(R.string.copy_block_file_exists, source.displayName)
+            IsoCopyBlockReason.INVALID_EXPECTED_SHA256 ->
+                getString(R.string.copy_block_invalid_sha256)
+        }
+    }
+
+    private fun showCopyConfirmation(
+        source: IsoSource,
+        destination: IsoDestination,
+        preflight: IsoCopyPreflightResult.Ready,
+        options: IsoCopyOptions,
+    ) {
+        val message = buildString {
+            appendLine(getString(R.string.copy_confirm_source, source.displayName))
+            appendLine(getString(R.string.copy_confirm_size, formatCapacity(source.sizeBytes)))
+            appendLine(getString(R.string.copy_confirm_destination, destination.label))
+            appendLine(getString(
+                R.string.copy_confirm_readback,
+                getString(if (options.verifyReadback) R.string.copy_verify_on else R.string.copy_verify_off),
+            ))
+            if (preflight.nonBootableExtensionWarning) {
+                append(getString(R.string.copy_confirm_non_bootable))
+            }
+        }.trimEnd()
+        AlertDialog.Builder(this)
+            .setTitle(R.string.copy_confirm_title)
+            .setMessage(message)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.copy_confirm_start) { _, _ ->
+                val job = IsoCopyJob(
+                    sourceUri = source.uri,
+                    sourceName = source.displayName,
+                    sourceSizeBytes = source.sizeBytes,
+                    treeUri = destination.treeUri,
+                    destinationLabel = destination.label,
+                    verifyReadback = options.verifyReadback,
+                    expectedSha256 = preflight.normalizedExpectedSha256,
+                )
+                val request = UsbRequest(
+                    action = UsbAction.COPY_ISO,
+                    device = UsbTarget("saf:${destination.treeUri}", destination.label, "saf"),
+                    isoCopy = job,
+                )
+                val id = UsbOperationStore.reserve(request) ?: return@setPositiveButton
+                if (UsbOperationStore.authorize(id)) startServiceWithNotifications(id)
+                updateControls()
+            }
+            .show()
     }
 
     private fun toast(resource: Int) {

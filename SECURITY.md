@@ -8,7 +8,8 @@ Only the latest released version is actively maintained.
 
 | Version | Supported |
 | --- | --- |
-| 1.0.2 | Yes |
+| 1.1.0 | Yes |
+| 1.0.2 | No |
 | 1.0.1 | No |
 | 1.0.0 | No |
 | 0.4.2 | No |

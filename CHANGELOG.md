@@ -4,11 +4,19 @@ Tagged releases and the entries below distinguish published behavior from change
 available only in a source checkout. GitHub and F-Droid builds use separate
 signing identities.
 
-## Unreleased
+## 1.1.0
 
 - Remember the last valid partition scheme and reserved space across app
   restarts as setup preferences only (#51). No USB permission is granted and no
   operation starts on launch.
+- Show USB device identifiers as hexadecimal `VID:PID` values and include USB
+  transport diagnostics in the shareable report.
+- Expand trust and verification information in Help and guide the MBR versus
+  GPT choice, including a warning for drives larger than 2 TiB.
+- Add an in-app Copy ISO tab that copies ISO and other bootable image files to
+  a Ventoy data partition through the Android Storage Access Framework, with
+  opt-in readback verification and optional expected SHA-256 verification.
+  Picked URIs stay in memory only and persistable permissions are never taken.
 
 ## 1.0.2
 

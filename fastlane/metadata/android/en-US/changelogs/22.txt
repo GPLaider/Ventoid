@@ -1,0 +1,1 @@
+Ventoid 1.1.0 adds a Copy ISO tab to copy ISO and other bootable image files to a Ventoy drive using Android's document picker, with optional readback and expected SHA-256 verification. It also remembers drive setup preferences, shows hex VID:PID and USB transport details in Diagnostics, and improves MBR/GPT and trust guidance. Ventoy stays at 1.1.19.

@@ -15,6 +15,7 @@ data class InstallerAssets(
     data class SecureBootSupport(
         val verifiedMarkers: List<String>,
         val missingMarkers: List<String>,
+        val ventoyDiskSha256: String? = null,
     ) {
         val supported: Boolean
             get() = missingMarkers.isEmpty()
@@ -71,7 +72,9 @@ data class InstallerAssets(
             verifyDigest("boot/boot.img", bootImg)
             verifyDigest("boot/core.img", coreImg)
             verifyDigest(VENTOY_DISK_ASSET_PATH, ventoyDiskImg, expectedVentoyDigest)
-            val secureBootSupport = detectSecureBootSupport(ventoyDiskImg)
+            val secureBootSupport = detectSecureBootSupport(ventoyDiskImg).copy(
+                ventoyDiskSha256 = expectedVentoyDigest,
+            )
 
             return InstallerAssets(
                 bootImg = bootImg,
@@ -153,6 +156,7 @@ data class InstallerAssets(
             return SecureBootSupport(
                 verifiedMarkers = verified,
                 missingMarkers = missing,
+                ventoyDiskSha256 = actual,
             )
         }
 

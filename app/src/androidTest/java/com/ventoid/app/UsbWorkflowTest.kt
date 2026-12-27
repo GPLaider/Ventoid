@@ -2,6 +2,7 @@ package com.ventoid.app
 
 import android.app.AlertDialog
 import android.app.LocaleManager
+import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
@@ -9,17 +10,20 @@ import android.os.LocaleList
 import android.text.format.Formatter
 import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ListView
 import android.widget.Spinner
 import android.widget.TextView
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ventoid.app.install.InstallStage
 import com.ventoid.app.inspect.BootableImage
 import com.ventoid.app.inspect.DataPartitionInfo
+import com.ventoid.app.inspect.DriveNote
 import com.ventoid.app.inspect.DriveReport
 import com.ventoid.app.inspect.PartitionStyle
 import com.ventoid.app.operation.StatusText
@@ -256,6 +260,132 @@ class UsbWorkflowTest {
         } finally {
             instrumentation.removeMonitor(monitor)
             destination.delete()
+        }
+    }
+
+    @Test
+    fun partitionSchemeGuidanceSwitchesAndWarnsOnOversizedDrive() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            instrumentation.waitForIdleSync()
+            scenario.onActivity { activity ->
+                activity.findViewById<Spinner>(R.id.spinner_partition_scheme).setSelection(0)
+            }
+            instrumentation.waitForIdleSync()
+            scenario.onActivity { activity ->
+                val help = activity.findViewById<TextView>(R.id.text_partition_scheme_help)
+                assertEquals(activity.getString(R.string.partition_scheme_help_mbr), help.text.toString())
+                activity.findViewById<Spinner>(R.id.spinner_partition_scheme).setSelection(1)
+            }
+            instrumentation.waitForIdleSync()
+            scenario.onActivity { activity ->
+                val help = activity.findViewById<TextView>(R.id.text_partition_scheme_help)
+                assertEquals(activity.getString(R.string.partition_scheme_help_gpt), help.text.toString())
+                activity.findViewById<Spinner>(R.id.spinner_partition_scheme).setSelection(0)
+            }
+            instrumentation.waitForIdleSync()
+            scenario.onActivity { activity ->
+                val spinner = activity.findViewById<Spinner>(R.id.spinner_partition_scheme)
+                val help = activity.findViewById<TextView>(R.id.text_partition_scheme_help)
+                assertEquals(0, spinner.selectedItemPosition)
+                val report = DriveReport(
+                    capacityBytes = 3L * 1024 * 1024 * 1024 * 1024,
+                    blockSize = 512,
+                    partitionStyle = PartitionStyle.MBR,
+                    ventoyDetected = false,
+                    ventoyLayout = null,
+                    ventoyVersion = null,
+                    bundledVersion = "1.1.19",
+                    updateAvailable = false,
+                    gptRecommended = true,
+                    notes = listOf(DriveNote.GPT_RECOMMENDED_OVER_2TB),
+                )
+                MainActivity::class.java.getDeclaredMethod("renderInspectReport", DriveReport::class.java)
+                    .apply { isAccessible = true }.invoke(activity, report)
+                assertEquals(0, spinner.selectedItemPosition)
+                assertEquals(
+                    activity.getString(R.string.partition_scheme_help_gpt_recommended),
+                    help.text.toString(),
+                )
+                assertEquals(
+                    ContextCompat.getColor(activity, R.color.ventoid_warning),
+                    help.currentTextColor,
+                )
+                spinner.setSelection(1)
+            }
+            instrumentation.waitForIdleSync()
+            scenario.onActivity { activity ->
+                val help = activity.findViewById<TextView>(R.id.text_partition_scheme_help)
+                assertEquals(activity.getString(R.string.partition_scheme_help_gpt), help.text.toString())
+            }
+        }
+    }
+
+    @Test
+    fun helpDialogShowsTrustAndVerificationSection() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var heading: String
+            val versionLabel = "Ventoid ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+            scenario.onActivity { activity ->
+                val trust = activity.getString(
+                    R.string.help_trust_section,
+                    BuildConfig.VERSION_NAME,
+                    BuildConfig.VERSION_CODE,
+                    activity.getString(R.string.secure_boot_checking),
+                )
+                heading = trust.substringBefore('\n')
+                activity.findViewById<Button>(R.id.button_help).performClick()
+            }
+            instrumentation.waitForIdleSync()
+            assertNotNull(waitForText(heading))
+            assertNotNull(waitForText(versionLabel))
+        }
+    }
+
+    @Test
+    fun copyIsoTabDefaultsReadbackOffLocksControlsAndSupportsCancel() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.findViewById<TextView>(R.id.tab_copy).performClick()
+                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.panel_copy).visibility)
+                assertEquals(View.GONE, activity.findViewById<View>(R.id.panel_inspect).visibility)
+                assertFalse(activity.findViewById<CheckBox>(R.id.checkbox_verify_readback).isChecked)
+                assertFalse(activity.findViewById<Button>(R.id.button_start_copy).isEnabled)
+                assertEquals(View.GONE, activity.findViewById<Button>(R.id.button_cancel_copy).visibility)
+                val prefs = activity.getPreferences(Context.MODE_PRIVATE)
+                assertTrue(prefs.all.keys.none { key ->
+                    listOf("copy", "iso", "uri", "tree", "source", "destination")
+                        .any { key.contains(it, ignoreCase = true) }
+                })
+                assertTrue(prefs.all.values.none { value ->
+                    value is String && value.contains("content://")
+                })
+            }
+
+            val id = UsbOperationStore.reserve(UsbRequest(
+                UsbAction.COPY_ISO,
+                UsbTarget("saf:content://tree/test", "Test folder", "saf"),
+            ))!!
+            UsbOperationStore.authorize(id)
+
+            val deadline = System.currentTimeMillis() + 5000
+            var cancelVisible = false
+            while (!cancelVisible && System.currentTimeMillis() < deadline) {
+                instrumentation.waitForIdleSync()
+                scenario.onActivity { activity ->
+                    cancelVisible = activity.findViewById<Button>(R.id.button_cancel_copy).visibility == View.VISIBLE
+                }
+                if (!cancelVisible) Thread.sleep(25)
+            }
+            scenario.onActivity { activity ->
+                assertEquals(View.VISIBLE, activity.findViewById<Button>(R.id.button_cancel_copy).visibility)
+                assertFalse(activity.findViewById<Button>(R.id.button_install).isEnabled)
+                assertFalse(activity.findViewById<Button>(R.id.button_refresh).isEnabled)
+                assertFalse(activity.findViewById<Spinner>(R.id.spinner_partition_scheme).isEnabled)
+                assertFalse(activity.findViewById<Button>(R.id.button_pick_iso).isEnabled)
+                assertFalse(activity.findViewById<Button>(R.id.button_start_copy).isEnabled)
+                activity.findViewById<Button>(R.id.button_cancel_copy).performClick()
+            }
+            assertTrue(UsbOperationStore.state.value.cancelRequested)
         }
     }
 
