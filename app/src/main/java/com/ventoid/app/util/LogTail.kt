@@ -30,18 +30,88 @@ private const val OPEN_SOURCE_MARKER = "Could not open source file: "
 private const val CREATE_TEMP_MARKER = "Could not create temporary file "
 private const val OPEN_FOR_WRITING = " for writing"
 private const val OPEN_FOR_READBACK = " for readback"
-private const val FINALIZE_MARKER = "Could not finalize "
 private const val PARTIAL_FILE_MARKER = "; partial file "
+private const val PARTIAL_FILE_TEXT = "partial file "
 private const val PARTIAL_NAME_MARKER = ".ventoid-part"
+private const val COPY_SOURCE_MARKER = "source="
+private const val VERIFY_TRUE_MARKER = ", verify=true"
+private const val VERIFY_FALSE_MARKER = ", verify=false"
+
+/**
+ * Reads a bounded tail and redacts legacy copy details before it leaves the app.
+ * Unlike [readLogTail], this remembers that a mid-file tail has no known record boundary.
+ */
+internal fun readRedactedLogTail(file: File, maxBytes: Int = 64 * 1024): String {
+    require(maxBytes > 0)
+    if (!file.isFile) return ""
+    return RandomAccessFile(file, "r").use { input ->
+        val offset = (input.length() - maxBytes).coerceAtLeast(0)
+        input.seek(offset)
+        val bytes = ByteArray((input.length() - offset).toInt())
+        input.readFully(bytes)
+        val text = bytes.toString(Charsets.UTF_8)
+        val tail = if (offset == 0L) text else text.substringAfter('\n', "")
+        redactSensitiveLogLines(tail, truncatedHead = offset > 0L)
+    }
+}
 
 /** Redacts legacy copy log details before the on-device tail leaves the app. */
-internal fun redactSensitiveLogLines(text: String): String {
+internal fun redactSensitiveLogLines(text: String, truncatedHead: Boolean = false): String {
     if (text.isEmpty()) return text
     val trailingNewline = text.endsWith('\n')
     val rawLines = text.split('\n')
     val lines = if (trailingNewline) rawLines.dropLast(1) else rawLines
-    val redacted = splitLogRecords(lines).joinToString("\n") { redactRecord(it) }
+    val redacted = if (lines.any(::isTimestampLine)) {
+        redactTimestampedLines(lines)
+    } else {
+        redactUntimestampedLines(lines, truncatedHead)
+    }
     return if (trailingNewline) redacted + "\n" else redacted
+}
+
+private fun redactTimestampedLines(lines: List<String>): String {
+    val firstTimestamp = lines.indexOfFirst(::isTimestampLine)
+    val records = splitLogRecords(lines.drop(firstTimestamp)).map(::redactRecord)
+    return if (firstTimestamp > 0) {
+        (listOf(LEGACY_COPY_REDACTED) + records).joinToString("\n")
+    } else {
+        records.joinToString("\n")
+    }
+}
+
+private fun redactUntimestampedLines(lines: List<String>, truncatedHead: Boolean): String {
+    if (truncatedHead) return LEGACY_COPY_REDACTED
+    val orphanEnd = orphanLegacyPrefixEnd(lines)
+    val remaining = if (orphanEnd >= 0) lines.drop(orphanEnd + 1) else lines
+    val records = splitLogRecords(remaining).map(::redactRecord)
+    return if (orphanEnd >= 0) {
+        (listOf(LEGACY_COPY_REDACTED) + records).joinToString("\n")
+    } else {
+        records.joinToString("\n")
+    }
+}
+
+/**
+ * Finds the end of a leading legacy copy fragment whose record start is unknown.
+ * Only lines before a real `COPY_ISO` record start are considered.
+ */
+private fun orphanLegacyPrefixEnd(lines: List<String>): Int {
+    var lastMarker = -1
+    for ((index, line) in lines.withIndex()) {
+        if (line.contains("COPY_ISO") &&
+            (line.contains(COPY_SOURCE_MARKER) || line.contains("tree="))
+        ) {
+            break
+        }
+        if (line.contains(COPY_TREE_MARKER) ||
+            line.contains(VERIFY_TRUE_MARKER) ||
+            line.contains(VERIFY_FALSE_MARKER) ||
+            line.contains(COPY_SOURCE_MARKER)
+        ) {
+            lastMarker = index
+        }
+    }
+    return lastMarker
 }
 
 private fun isTimestampLine(line: String): Boolean =
@@ -99,8 +169,14 @@ private fun splitLogRecords(lines: List<String>): List<String> {
 }
 
 private fun redactRecord(record: String): String {
+    if (record.contains(PARTIAL_NAME_MARKER) ||
+        record.contains(PARTIAL_FILE_MARKER) ||
+        record.contains(PARTIAL_FILE_TEXT)
+    ) {
+        return timestampPrefixOf(record) + LEGACY_COPY_REDACTED
+    }
     if (record.contains("COPY_ISO") &&
-        (record.contains("source=") || record.contains("tree="))
+        (record.contains(COPY_SOURCE_MARKER) || record.contains("tree="))
     ) {
         return rewriteLegacyCopyRecord(record)
             ?: (timestampPrefixOf(record) + LEGACY_COPY_REDACTED)
@@ -109,8 +185,6 @@ private fun redactRecord(record: String): String {
     redacted = redactOpenSourceFailure(redacted)
     redacted = redactCreateTempFailure(redacted)
     redacted = redactOpenTempFailure(redacted)
-    redacted = redactFinalizeFailure(redacted)
-    redacted = redactPartialNames(redacted)
     return redacted
 }
 
@@ -201,37 +275,5 @@ private fun redactOpenTempFailure(text: String): String {
         index++
     }
     out.append(text, copyFrom, text.length)
-    return out.toString()
-}
-
-private fun redactFinalizeFailure(text: String): String {
-    val start = text.indexOf(FINALIZE_MARKER)
-    if (start < 0) return text
-    val separator = text.indexOf(PARTIAL_FILE_MARKER, start + FINALIZE_MARKER.length)
-    if (separator < 0) return text
-    return text.substring(0, start) + FINALIZE_MARKER + "<redacted>" +
-        PARTIAL_FILE_MARKER + "<redacted>"
-}
-
-private fun redactPartialNames(text: String): String {
-    if (!text.contains(PARTIAL_NAME_MARKER)) return text
-    val out = StringBuilder(text.length)
-    var index = 0
-    val length = text.length
-    while (index < length) {
-        while (index < length && text[index].isWhitespace()) {
-            out.append(text[index])
-            index++
-        }
-        if (index >= length) break
-        val tokenStart = index
-        while (index < length && !text[index].isWhitespace()) index++
-        val token = text.substring(tokenStart, index)
-        if (token.contains(PARTIAL_NAME_MARKER)) {
-            out.append("<redacted-partial>")
-        } else {
-            out.append(token)
-        }
-    }
     return out.toString()
 }

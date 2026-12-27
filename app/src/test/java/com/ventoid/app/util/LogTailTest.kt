@@ -93,4 +93,56 @@ class LogTailTest {
             "Analysis: capacity=32000000000, style=GPT, version=1.1.19, notes=[]"
         assertEquals(text, redactSensitiveLogLines(text))
     }
+
+    @Test
+    fun `legacy cancellation with spaces in filename fully redacts record`() {
+        val text = "2026-12-27 12:00:00.000 | Copy cancelled; " +
+            "partial file secret project.iso.ventoid-part may remain"
+        val result = redactSensitiveLogLines(text)
+        assertFalse(result.contains("secret"))
+        assertFalse(result.contains("project.iso"))
+        assertFalse(result.contains(".ventoid-part"))
+        assertTrue(result.contains("2026-12-27 12:00:00.000 | "))
+    }
+
+    @Test
+    fun `timestamped tail beginning inside a multiline source name redacts orphan prefix`() {
+        val text = "middle of secret name\n" +
+            "backup.iso, size=4096, tree=content://provider/tree/1, verify=true\n" +
+            "2026-12-27 12:00:01.000 | USB ready"
+        val result = redactSensitiveLogLines(text)
+        assertFalse(result.contains("middle"))
+        assertFalse(result.contains("secret"))
+        assertFalse(result.contains("backup.iso"))
+        assertFalse(result.contains("content://"))
+        assertTrue(result.contains("2026-12-27 12:00:01.000 | USB ready"))
+    }
+
+    @Test
+    fun `untimestamped orphan continuation redacts prefix through marker line`() {
+        val text = "middle of secret name\n" +
+            "backup.iso, size=4096, tree=content://provider/tree/1, verify=true\n" +
+            "USB ready"
+        val result = redactSensitiveLogLines(text)
+        assertFalse(result.contains("middle"))
+        assertFalse(result.contains("secret"))
+        assertFalse(result.contains("backup.iso"))
+        assertFalse(result.contains("content://"))
+        assertTrue(result.contains("USB ready"))
+    }
+
+    @Test
+    fun `bounded redacted tail starting inside a source name leaks no fragments`() {
+        val file = File(directory, "log.txt")
+        val head = "2026-12-27 12:00:00.000 | Operation 3: COPY_ISO, source=top secret\n"
+        val middle = "middle of secret name\n"
+        val tail = "backup.iso, size=4096, tree=content://provider/tree/1, verify=true\n"
+        file.writeText(head + middle + tail)
+        val maxBytes = middle.length + tail.length - 5
+        val result = readRedactedLogTail(file, maxBytes)
+        assertFalse(result.contains("middle"))
+        assertFalse(result.contains("secret"))
+        assertFalse(result.contains("backup.iso"))
+        assertFalse(result.contains("content://"))
+    }
 }

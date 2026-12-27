@@ -70,7 +70,7 @@ object VentoidFileLogger {
     fun readTail(context: Context): String {
         return try {
             writer?.flush()
-            redactSensitiveLogLines(readLogTail(File(getLogPath(context))))
+            readRedactedLogTail(File(getLogPath(context)))
         } catch (error: Exception) {
             "Log unavailable: ${error.message}"
         }
