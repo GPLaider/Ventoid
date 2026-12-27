@@ -146,8 +146,10 @@
     <string name="copy_success_verified">已将 %1$s 复制到驱动器并通过回读校验。</string>
     <string name="copy_cancelled_cleaned">复制已取消，临时文件已删除。</string>
     <string name="copy_cancelled_leftover">复制已取消，但无法删除临时文件：%1$s</string>
+    <string name="copy_cancelled_leftover_unknown">复制已取消。可能未能删除临时 .ventoid-part 文件，重试前请检查目标文件夹。</string>
     <string name="copy_failed_with_reason">复制失败：%1$s</string>
     <string name="copy_failed_leftover">复制失败：%1$s。无法删除临时文件：%2$s</string>
+    <string name="copy_failed_leftover_unknown">复制失败：%1$s。可能未能删除临时 .ventoid-part 文件，重试前请检查目标文件夹。</string>
     <string name="tab_copy">复制 ISO</string>
     <string name="copy_tab_desc">使用 Android 文档选择器将 ISO 或其他可启动镜像复制到 Ventoy 数据分区。不会下载任何内容，所选位置仅保存在内存中。</string>
     <string name="copy_pick_iso">选择 ISO 文件</string>

@@ -118,7 +118,9 @@ class UsbOperationService : Service() {
                     VentoidFileLogger.log(error)
                 }
                 UsbOperationStore.cancelPending(
-                    id, StatusText(R.string.operation_start_failed, listOf(error.message ?: error.javaClass.simpleName)),
+                    id,
+                    StatusText(R.string.operation_start_failed, listOf(error.message ?: error.javaClass.simpleName)),
+                    failed = true,
                 )
                 if (sourceGrantSent) {
                     runCatching { context.stopService(Intent(context, UsbOperationService::class.java)) }
@@ -278,10 +280,11 @@ class UsbOperationService : Service() {
             when {
                 error is IsoCopyCancelledException -> UsbOperationStore.finish(
                     id,
-                    if (error.partialCleaned) {
-                        StatusText(R.string.copy_cancelled_cleaned)
-                    } else {
-                        StatusText(R.string.copy_cancelled_leftover, listOf(error.partialName))
+                    when {
+                        error.partialCleaned -> StatusText(R.string.copy_cancelled_cleaned)
+                        error.partialName.isNotBlank() ->
+                            StatusText(R.string.copy_cancelled_leftover, listOf(error.partialName))
+                        else -> StatusText(R.string.copy_cancelled_leftover_unknown)
                     },
                     failed = !error.partialCleaned,
                     copyResult = copyResult,
@@ -344,7 +347,11 @@ class UsbOperationService : Service() {
         partialName: String,
     ) {
         val text = if (!partialCleaned) {
-            StatusText(R.string.copy_failed_leftover, listOf(failureDetail(error), partialName))
+            if (partialName.isNotBlank()) {
+                StatusText(R.string.copy_failed_leftover, listOf(failureDetail(error), partialName))
+            } else {
+                StatusText(R.string.copy_failed_leftover_unknown, listOf(failureDetail(error)))
+            }
         } else {
             StatusText(R.string.copy_failed_with_reason, listOf(failureDetail(error)))
         }

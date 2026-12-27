@@ -146,8 +146,10 @@
     <string name="copy_success_verified">%1$s copied to the drive and verified by readback.</string>
     <string name="copy_cancelled_cleaned">Copy cancelled. The partial file was removed.</string>
     <string name="copy_cancelled_leftover">Copy cancelled. Could not remove the partial file: %1$s</string>
+    <string name="copy_cancelled_leftover_unknown">Copy cancelled. A partial .ventoid-part file could not be removed; check the destination folder before retrying.</string>
     <string name="copy_failed_with_reason">Copy failed: %1$s</string>
     <string name="copy_failed_leftover">Copy failed: %1$s. Could not remove the partial file: %2$s</string>
+    <string name="copy_failed_leftover_unknown">Copy failed: %1$s. A partial .ventoid-part file could not be removed; check the destination folder before retrying.</string>
     <string name="tab_copy">Copy ISO</string>
     <string name="copy_tab_desc">Copy an ISO or other bootable image to the Ventoy data partition using the Android document picker. Nothing is downloaded, and selected locations stay in memory only.</string>
     <string name="copy_pick_iso">Choose ISO file</string>

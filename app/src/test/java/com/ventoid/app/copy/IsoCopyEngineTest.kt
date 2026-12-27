@@ -21,6 +21,7 @@ class IsoCopyEngineTest {
         private val corruptReadbackByte: Boolean = false,
         private val renameSucceeds: Boolean = true,
         private val deleteSucceeds: Boolean = true,
+        override val tempFileNameConfirmed: Boolean = true,
     ) : IsoCopyTarget {
         override val tempFileName: String = "test.iso.ventoid-part"
 
@@ -351,6 +352,31 @@ class IsoCopyEngineTest {
         assertTrue(target.tempExists)
         assertTrue(target.deleteCalls > 0)
         assertEquals(0, target.commitCalls)
+    }
+
+    @Test
+    fun `unconfirmed temp name is withheld when delete fails`() {
+        val bytes = payload(20)
+        val target = FakeTarget(
+            failWriteAfterBytes = 10,
+            deleteSucceeds = false,
+            tempFileNameConfirmed = false,
+        )
+
+        val error = assertThrows(IsoCopyIOException::class.java) {
+            IsoCopyEngine.copy(
+                sourceName = "test.iso",
+                sourceSizeBytes = bytes.size.toLong(),
+                openSource = { ByteArrayInputStream(bytes) },
+                target = target,
+                chunkSizeBytes = 4,
+            )
+        }
+
+        assertFalse(error.partialCleaned)
+        assertEquals("", error.partialName)
+        assertTrue(target.tempExists)
+        assertTrue(target.deleteCalls > 0)
     }
 
     @Test

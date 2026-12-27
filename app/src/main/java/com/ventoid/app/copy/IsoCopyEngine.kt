@@ -7,6 +7,7 @@ import java.util.Locale
 
 interface IsoCopyTarget {
     val tempFileName: String
+    val tempFileNameConfirmed: Boolean get() = true
     fun openOutput(): OutputStream
     fun openReadbackInput(): InputStream
     fun commitRename(finalFileName: String): Boolean
@@ -50,12 +51,12 @@ object IsoCopyEngine {
 
         fun throwCancelled(): Nothing {
             val cleaned = cleanup()
-            throw IsoCopyCancelledException(cleaned, target.tempFileName)
+            throw IsoCopyCancelledException(cleaned, disclosedPartialName(target))
         }
 
         fun throwVerification(message: String): Nothing {
             val cleaned = cleanup()
-            throw IsoCopyVerificationException(message, cleaned, target.tempFileName)
+            throw IsoCopyVerificationException(message, cleaned, disclosedPartialName(target))
         }
 
         try {
@@ -138,7 +139,11 @@ object IsoCopyEngine {
 
             if (!target.commitRename(sourceName)) {
                 val cleaned = cleanup()
-                throw IsoCopyIOException("Could not finalize destination file", cleaned, target.tempFileName)
+                throw IsoCopyIOException(
+                    "Could not finalize destination file",
+                    cleaned,
+                    disclosedPartialName(target),
+                )
             }
 
             return IsoCopyResult(
@@ -159,11 +164,14 @@ object IsoCopyEngine {
             throw IsoCopyIOException(
                 error.message ?: error.javaClass.simpleName,
                 cleaned,
-                target.tempFileName,
+                disclosedPartialName(target),
                 error,
             )
         }
     }
+
+    private fun disclosedPartialName(target: IsoCopyTarget): String =
+        if (target.tempFileNameConfirmed) target.tempFileName else ""
 
     private fun formatDigest(digest: ByteArray): String =
         digest.joinToString(separator = "") { byte -> "%02x".format(Locale.US, byte) }

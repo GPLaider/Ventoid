@@ -102,10 +102,13 @@ object SafDocumentAccess {
         } catch (error: Exception) {
             throw IOException("Could not create temporary copy file", error)
         } ?: throw IOException("Could not create temporary copy file")
-        val actualTempName = queryDisplayName(resolver, tempDocumentUri)
-            ?.takeIf { it.isNotBlank() }
-            ?: tempName
-        return SafCopyTarget(context, tempDocumentUri, actualTempName)
+        val queriedName = queryDisplayName(resolver, tempDocumentUri)?.takeIf { it.isNotBlank() }
+        return SafCopyTarget(
+            context,
+            tempDocumentUri,
+            tempFileName = queriedName ?: tempName,
+            tempFileNameConfirmed = queriedName != null,
+        )
     }
 
     private fun queryDisplayName(resolver: ContentResolver, documentUri: Uri): String? {
@@ -202,6 +205,7 @@ object SafDocumentAccess {
         private val context: Context,
         private val tempDocumentUri: Uri,
         override val tempFileName: String,
+        override val tempFileNameConfirmed: Boolean,
     ) : IsoCopyTarget {
         private val resolver: ContentResolver
             get() = context.contentResolver

@@ -141,13 +141,18 @@ internal object UsbOperationStore {
     }
 
     @Synchronized
-    fun cancelPending(id: Long, text: StatusText = StatusText(R.string.operation_cancelled)) {
+    fun cancelPending(
+        id: Long,
+        text: StatusText = StatusText(R.string.operation_cancelled),
+        failed: Boolean = false,
+    ) {
         // Permission/confirmation cancellation only. A running writer must finish closing its session.
         if (!gate.cancelPending(id)) return
         val current = mutableState.value
         mutableState.value = current.copy(
             busy = false, waitingPermission = false, awaitingConfirmation = false,
             cancelRequested = false,
+            failed = failed || current.disconnected,
             text = if (current.disconnected) StatusText(R.string.usb_disconnected) else text,
         )
     }

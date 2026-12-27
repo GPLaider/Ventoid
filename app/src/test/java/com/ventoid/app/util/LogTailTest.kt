@@ -54,6 +54,40 @@ class LogTailTest {
     }
 
     @Test
+    fun `multiline legacy copy record redacts filename across continuation lines`() {
+        val text = "2026-12-27 12:00:00.000 | Operation 3: COPY_ISO, source=private\n" +
+            "backup.iso, size=4096, tree=content://provider/tree/1, verify=true"
+        val result = redactSensitiveLogLines(text)
+        assertFalse(result.contains("private"))
+        assertFalse(result.contains("backup.iso"))
+        assertFalse(result.contains("content://"))
+        assertTrue(result.contains("2026-12-27 12:00:00.000 | "))
+        assertTrue(result.contains("size=4096"))
+        assertTrue(result.contains("verify=true"))
+    }
+
+    @Test
+    fun `filename containing size marker cannot spoof parsed fields`() {
+        val text = "2026-12-27 12:00:00.000 | Operation 4: COPY_ISO, " +
+            "source=evil, size=999.iso, size=4096, tree=content://provider/tree/1, verify=false"
+        val result = redactSensitiveLogLines(text)
+        assertFalse(result.contains("evil"))
+        assertFalse(result.contains("999.iso"))
+        assertFalse(result.contains("content://"))
+        assertTrue(result.contains("size=4096"))
+        assertTrue(result.contains("verify=false"))
+    }
+
+    @Test
+    fun `truncated legacy copy record is fully redacted`() {
+        val text = "2026-12-27 12:00:00.000 | Operation 5: COPY_ISO, source=secret.iso"
+        val result = redactSensitiveLogLines(text)
+        assertFalse(result.contains("secret.iso"))
+        assertTrue(result.contains("2026-12-27 12:00:00.000 | "))
+        assertTrue(result.contains("<redacted legacy copy record>"))
+    }
+
+    @Test
     fun `normal usb and ventoy diagnostics stay untouched`() {
         val text = "USB ready\n" +
             "Analysis: capacity=32000000000, style=GPT, version=1.1.19, notes=[]"
