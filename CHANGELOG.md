@@ -15,6 +15,11 @@ signing identities.
   and its two helpers. Clear free FAT16 clusters and check the signed EFI chain.
 - Include offline component notices and keep dependency metadata in app
   bundles only. Add sparse disk and packaging regression tests.
+- Check the update write ranges against other partitions and the GPT.
+  Preserve partitions in reserved space outside the boot images.
+- Add [separate debug apps](docs/DEVELOPMENT_BUILDS.md) for verified local
+  package imports and confirmed updates. The standard app continues to
+  bundle Ventoy and excludes the archive importer and XZ library.
 
 ## 1.1.2
 

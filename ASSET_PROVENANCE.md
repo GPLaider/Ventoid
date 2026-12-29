@@ -11,6 +11,16 @@ These bundled boot assets are treated as release-critical inputs and are verifie
   - `boot.img` and `core.img` are documented in `app/src/main/assets/boot/README.txt`
   - `ventoy.disk.img` is the Ventoy 1.1.19 official VTOYEFI partition image (from `ventoy-1.1.19-linux.tar.gz` → `ventoy/ventoy.disk.img.xz`), with non-Secure-Boot prebuilt blobs removed (`imdisk`, `memdisk`, `7z`, `common_bootmgr.xz`, `common_bcd.xz`) and the nonstandard WinPE WIMBOOT fallback removed from `grub.cfg`. The x86_64 Secure Boot chain is retained and signed EFI files are unchanged.
 
+## Local-package debug build
+
+The [optional importer](docs/DEVELOPMENT_BUILDS.md) checks both the
+unpacked components and the final image digest. Its archive sizes, hashes,
+paths and cleanup map are specific to 1.1.19. When updating the bundled
+assets, review `VentoyArchive.kt` and `VentoyImageFilter.kt` under
+`app/src/archive` separately. Validate both official archives against
+the newly packaged output before changing the supported version. The
+bundled app and F-Droid source build exclude this importer and XZ for Java.
+
 ## Packaging `ventoy.disk.img`
 
 The shipped 32 MiB Ventoy EFI partition image is packaged from the verified

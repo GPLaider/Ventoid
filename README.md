@@ -47,12 +47,16 @@ Windows, WinPE, Secure Boot and Android OTG checks are still pending.
 See [asset provenance](ASSET_PROVENANCE.md) and the
 [offline notices](app/src/main/assets/licenses/SOURCES.txt).
 
+The local-package and update-only experiments have their own debug app IDs.
+[Build options and regression checks](docs/DEVELOPMENT_BUILDS.md) describe
+how to test them. Default builds keep the bundled offline workflow.
+
 ## Quick Start
 
 | Partition scheme | Choose it when |
 | --- | --- |
-| MBR | Default for drives up to 2 TiB; boots legacy BIOS and UEFI. |
-| GPT | Recommended for drives larger than 2 TiB; UEFI-focused, with a BIOS path whose firmware support varies. |
+| MBR | Default up to and including 2 TiB. Supports legacy BIOS and UEFI. |
+| GPT | Recommended above 2 TiB. Designed for UEFI and includes a BIOS path whose firmware support varies. |
 
 1. Install Ventoid from [F-Droid](https://f-droid.org/packages/com.ventoid.app/) or [GitHub Releases](https://github.com/GPLaider/Ventoid/releases/latest).
 2. Connect a USB drive using Android OTG.

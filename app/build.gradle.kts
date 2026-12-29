@@ -119,7 +119,10 @@ android {
                 it.systemProperty("ventoid.iso.qa.image", isoQaImagePath.get())
             }
             if (qemuPreviousAssetsPath.isPresent) {
-                it.systemProperty("ventoid.qemu.previous.assets", qemuPreviousAssetsPath.get())
+                val previous = file(qemuPreviousAssetsPath.get())
+                it.systemProperty("ventoid.qemu.previous.assets", previous.absolutePath)
+                it.inputs.files(previous.resolve("boot.img"), previous.resolve("core.img"), previous.resolve("ventoy.disk.img"))
+                    .withPropertyName("ventoidPreviousImages")
             }
         }
     }

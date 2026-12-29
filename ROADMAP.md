@@ -26,6 +26,15 @@ Physical firmware and OTG checks remain open. A slow document provider can
 delay selection while the app identifies a matching-size file. A follow-up
 could let users cancel that check while preserving the warning before copying.
 
+## Development verification
+
+- [ ] Check the remount and file-manager actions on physical Android OTG
+  hardware after both an installation and a data-preserving update.
+- [ ] Exercise the standard Windows ISO path and WinPE on physical systems
+  after the packaging cleanup. Record Secure Boot and MOK status separately.
+- [ ] Check the [debug trials](docs/DEVELOPMENT_BUILDS.md) with a physical
+  drive, including package replacement and a disconnect before confirmation.
+
 ## 1.1.0 roadmap tracks
 
 Updated: 2026-12-27. All three prioritized tracks for 1.1.0 are implemented in
