@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.LocaleList
+import android.os.SystemClock
 import android.text.format.Formatter
 import android.view.View
 import android.widget.Button
@@ -178,8 +179,8 @@ class UsbWorkflowTest {
                 assertEquals(1, dialog.findViewById<ListView>(R.id.image_list).count)
                 sizeText = Formatter.formatShortFileSize(activity, nestedImage.sizeBytes)
             }
-            assertNotNull(waitForText(nestedImage.path))
-            assertNotNull(waitForText(sizeText))
+            waitForText(nestedImage.path)
+            waitForText(sizeText)
             scenario.onActivity {
                 dialog.findViewById<EditText>(R.id.image_search).setText("missing.iso")
                 assertEquals(View.VISIBLE, dialog.findViewById<TextView>(R.id.image_no_results).visibility)
@@ -218,9 +219,9 @@ class UsbWorkflowTest {
                 VentoidFileLogger.log("diagnostic-share-test")
                 activity.findViewById<Button>(R.id.button_diagnostics).performClick()
             }
-            assertTrue(waitForText(diagnosticVersionLine) != null)
-            val share = waitForText("Share report") ?: error("No share action in preview")
-            share.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            waitForText(diagnosticVersionLine)
+            val share = waitForText("Share report")
+            assertTrue(share.performAction(AccessibilityNodeInfo.ACTION_CLICK))
             instrumentation.waitForIdleSync()
             val context = instrumentation.targetContext
             val report = File(context.cacheDir, "diagnostics/ventoid-diagnostics.txt")
@@ -254,8 +255,8 @@ class UsbWorkflowTest {
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 scenario.onActivity { activity -> activity.findViewById<Button>(R.id.button_diagnostics).performClick() }
-                val save = waitForText("Save report") ?: error("No save action in preview")
-                save.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                val save = waitForText("Save report")
+                assertTrue(save.performAction(AccessibilityNodeInfo.ACTION_CLICK))
                 val deadline = System.currentTimeMillis() + 5000
                 while ((!destination.isFile || destination.length() == 0L) && System.currentTimeMillis() < deadline) {
                     instrumentation.waitForIdleSync()
@@ -342,8 +343,8 @@ class UsbWorkflowTest {
                 activity.findViewById<Button>(R.id.button_help).performClick()
             }
             instrumentation.waitForIdleSync()
-            assertNotNull(waitForText(heading))
-            assertNotNull(waitForText(versionLabel))
+            waitForText(heading)
+            waitForText(versionLabel)
         }
     }
 
@@ -535,17 +536,17 @@ class UsbWorkflowTest {
             scenario.onActivity { activity ->
                 assertTrue(activity.findViewById<Button>(R.id.button_help).performClick())
             }
-            val mokTab = waitForText("Secure Boot / MOK") ?: error("No Secure Boot / MOK tab")
-            mokTab.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            val mokTab = waitForText("Secure Boot / MOK")
+            assertTrue(mokTab.performAction(AccessibilityNodeInfo.ACTION_CLICK))
             instrumentation.waitForIdleSync()
-            assertNotNull(waitForText("ENROLL_THIS_KEY_IN_MOKMANAGER.cer"))
-            assertNotNull(waitForText("VTOY_SECURE_BOOT_POLICY"))
-            val bootTab = waitForText("Boot compatibility") ?: error("No Boot compatibility tab")
-            bootTab.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            waitForText("ENROLL_THIS_KEY_IN_MOKMANAGER.cer")
+            waitForText("VTOY_SECURE_BOOT_POLICY")
+            val bootTab = waitForText("Boot compatibility")
+            assertTrue(bootTab.performAction(AccessibilityNodeInfo.ACTION_CLICK))
             instrumentation.waitForIdleSync()
-            assertNotNull(waitForText("Ctrl+R"))
-            assertNotNull(waitForText("F5"))
-            assertNotNull(waitForText("Share guide"))
+            waitForText("Ctrl+R")
+            waitForText("F5")
+            waitForText("Share guide")
         }
     }
 
@@ -569,22 +570,25 @@ class UsbWorkflowTest {
                     assertTrue(lastPrepared.text.toString().contains("9.9.9-test"))
                     activity.findViewById<Button>(R.id.button_diagnostics).performClick()
                 }
-                assertNotNull(waitForText(diagnosticVersionLine))
-                assertNotNull(waitForText("Compatibility report template"))
+                waitForText(diagnosticVersionLine)
+                waitForText("Compatibility report template")
             }
         } finally {
             LastPreparedStore.clear(context)
         }
     }
 
-    private fun waitForText(text: String): AccessibilityNodeInfo? {
-        val deadline = System.currentTimeMillis() + 5000
+    private fun waitForText(text: String): AccessibilityNodeInfo {
+        val deadline = SystemClock.elapsedRealtime() + 5000
+        val automation = instrumentation.uiAutomation
         do {
             instrumentation.waitForIdleSync()
-            val matches = instrumentation.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(text)
-            matches?.firstOrNull()?.let { return it }
+            val root = automation.rootInActiveWindow
+            root?.findAccessibilityNodeInfosByText(text)?.firstOrNull()?.let { return it }
+            if (SystemClock.elapsedRealtime() >= deadline) {
+                throw AssertionError("Missing '$text' in active window ${root?.packageName}/${root?.className}")
+            }
             Thread.sleep(25)
-        } while (System.currentTimeMillis() < deadline)
-        return null
+        } while (true)
     }
 }
