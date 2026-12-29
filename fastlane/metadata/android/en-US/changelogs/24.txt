@@ -1,1 +1,1 @@
-Ventoid 1.1.2 warns when you select the standard Memtest86+ 9.20 x86-64 ISO in Copy ISO. For Legacy BIOS, use the GRUB edition. Small image sizes now display more clearly. Ventoy stays at 1.1.19. Existing drives need no reformat.
+Copy ISO warns about the standard Memtest86+ 9.20 x86-64 ISO when it can identify it. If the initial check fails, the warning may appear only after a successful copy. For Legacy BIOS, use the GRUB edition. Small image sizes now display more clearly. Ventoy stays at 1.1.19. Existing drives need no reformat.

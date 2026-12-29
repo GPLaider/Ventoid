@@ -4,7 +4,7 @@
 
 ## What changed
 
-- **Copy ISO** now warns when you select the standard Memtest86+ 9.20 x86-64 ISO, even if you renamed it. The warning also appears before you confirm the copy. The app checks the unpacked file's size and SHA-256 and still allows the copy.
+- **Copy ISO** checks the unpacked file's size and SHA-256 to identify the standard Memtest86+ 9.20 x86-64 ISO, even if you renamed it. If the check succeeds, the app warns you at selection and confirmation. If the document provider prevents this initial check, the warning may appear only after a successful copy. You can still copy the ISO.
 - Small image sizes now display in appropriate units in the selection and confirmation screens.
 
 ## Booting Memtest86+ on Legacy BIOS
