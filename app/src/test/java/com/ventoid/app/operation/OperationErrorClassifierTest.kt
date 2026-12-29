@@ -46,6 +46,28 @@ class OperationErrorClassifierTest {
     }
 
     @Test
+    fun `both final read-back failures are verification errors`() {
+        for (message in listOf(
+            "Read-back mismatch at absolute byte 512 (sector 1): expected 0xaa, found 0x0",
+            "Read-back returned invalid buffer state at sector 1: position=0 limit=512 expected=512",
+        )) {
+            val failure = java.io.IOException("Could not complete update", java.io.IOException(message))
+            assertEquals(ErrorCode.E_VERIFICATION, OperationErrorClassifier.classify(failure).code)
+        }
+    }
+
+    @Test
+    fun `a device label is not evidence of a capacity or verification problem`() {
+        assertEquals(ErrorCode.E_UNKNOWN, OperationErrorClassifier.classify(java.io.IOException("Workspace unavailable")).code)
+        for (label in listOf("Workspace disk", "Reserved Space", "Checksum", "DisConnected")) {
+            val message = "Failed to open $label"
+            val result = OperationErrorClassifier.classify(java.io.IOException(message))
+            assertEquals(ErrorCode.E_UNKNOWN, result.code, label)
+            assertEquals(message, result.rawMessage)
+        }
+    }
+
+    @Test
     fun `classifies capacity messages`() {
         assertEquals(
             ErrorCode.E_CAPACITY,

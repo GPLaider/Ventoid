@@ -25,9 +25,9 @@ internal object OperationErrorClassifier {
 
     private val DISCONNECTED_PATTERNS = listOf("disconnect", "detached", "usb_disconnected")
     private val VERIFICATION_PATTERNS = listOf(
-        "verification", "readback", "digest", "checksum", "integrity", "could not confirm",
+        "verification", "readback", "read-back", "digest", "checksum", "integrity", "could not confirm",
     )
-    private val CAPACITY_PATTERNS = listOf("too small", "reserved", "capacity", "space", "sectors")
+    private val CAPACITY_PATTERN = Regex("""\b(?:too small|reserved|capacity|space|sectors)\b""")
     private val PERMISSION_PATTERNS = listOf("permission", "open usb", "claim interface")
 
     fun classify(error: Throwable): ClassifiedError {
@@ -48,14 +48,16 @@ internal object OperationErrorClassifier {
         if (chain.any { it is SecurityException }) {
             return ClassifiedError(ErrorCode.E_PERMISSION, rawMessage = rawMessage)
         }
-        val combinedMessages = chain.mapNotNull { it.message }.joinToString("\n").lowercase()
+        // UsbDeviceOpener appends the device label here. Its words are not failure reasons.
+        val combinedMessages = chain.mapNotNull { it.message?.substringBefore("Failed to open ") }
+            .joinToString("\n").lowercase()
         if (DISCONNECTED_PATTERNS.any { combinedMessages.contains(it) }) {
             return ClassifiedError(ErrorCode.E_DISCONNECTED, rawMessage = rawMessage)
         }
         if (VERIFICATION_PATTERNS.any { combinedMessages.contains(it) }) {
             return ClassifiedError(ErrorCode.E_VERIFICATION, rawMessage = rawMessage)
         }
-        if (CAPACITY_PATTERNS.any { combinedMessages.contains(it) }) {
+        if (CAPACITY_PATTERN.containsMatchIn(combinedMessages)) {
             return ClassifiedError(ErrorCode.E_CAPACITY, rawMessage = rawMessage)
         }
         if (PERMISSION_PATTERNS.any { combinedMessages.contains(it) }) {

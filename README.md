@@ -36,9 +36,10 @@ The preparation screen selects GPT for the current installation when the
 capacity exceeds the MBR limit. The erase dialog shows the actual layout.
 Cancelling leaves the saved drive defaults unchanged. A verified installation
 or update offers remount guidance and a shortcut to the system file manager.
-The last successful preparation summary contains only the Ventoy version,
-layout, operation and time. The offline help covers first boot and MOK
-enrollment. Review the diagnostic report before sharing it.
+The summary shows the Ventoy version, partition layout and time of the
+last successful preparation. The app also saves the operation type locally.
+The offline help covers first boot and MOK enrollment. Review the diagnostic
+report before sharing it.
 
 The image packaging scripts now remove the optional WinPE WIMBOOT fallback
 and its two helper files, clear free FAT16 clusters and verify all four signed
