@@ -1,22 +1,23 @@
 package com.ventoid.app.installer
 
 import com.ventoid.app.MemoryBlockDeviceDriver
+import com.ventoid.app.TestBootAssets
 import com.ventoid.app.inspect.DriveInspector
 import com.ventoid.app.inspect.PartitionStyle
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import java.io.File
 import java.io.IOException
 
 class VentoyUpdaterTest {
 
-    private val bundledImage: ByteArray by lazy { readAsset("ventoy/ventoy.disk.img") }
-    private val bundledVersion: String by lazy {
-        DriveInspector.readBundledVentoyVersion(bundledImage) ?: error("bundled version unreadable")
+    private val targetImage: ByteArray by lazy { TestBootAssets.read("ventoy/ventoy.disk.img") }
+    private val targetVersion: String by lazy {
+        DriveInspector.readBundledVentoyVersion(targetImage) ?: error("test Ventoy version unreadable")
     }
 
     @Test
@@ -27,13 +28,13 @@ class VentoyUpdaterTest {
         val partitionTable = driver.backingBuffer.copyOfRange(446, 512)
         val diskUuid = driver.backingBuffer.copyOfRange(384, 400)
         val reservedTail = writePattern(driver, VentoyUpdater.RESERVED_TAIL_SECTOR, 8)
-        val bootImg = readAsset("boot/boot.img")
+        val bootImg = TestBootAssets.read("boot/boot.img")
 
-        val result = VentoyUpdater(driver).update(bootImg, readAsset("boot/core.img"), bundledImage)
+        val result = VentoyUpdater(driver).update(bootImg, TestBootAssets.read("boot/core.img"), targetImage)
 
         assertEquals(PartitionStyle.MBR, result.partitionStyle)
         assertEquals(older, result.previousVersion)
-        assertEquals(bundledVersion, result.installedVersion)
+        assertEquals(targetVersion, result.installedVersion)
         assertFalse(result.wasAlreadyCurrent)
 
         // Data partition marker, partition table, disk UUID, and reserved tail survive.
@@ -49,9 +50,9 @@ class VentoyUpdaterTest {
             bootImg.copyOfRange(0, VentoyUpdater.BOOT_CODE_BYTES),
             driver.backingBuffer.copyOfRange(0, VentoyUpdater.BOOT_CODE_BYTES),
         )
-        // The drive now reports the bundled version.
-        val report = DriveInspector(driver).inspect(bundledImage)
-        assertEquals(bundledVersion, report.ventoyVersion)
+        // The drive now reports the target version.
+        val report = DriveInspector(driver).inspect(targetImage)
+        assertEquals(targetVersion, report.ventoyVersion)
         assertFalse(report.updateAvailable)
     }
 
@@ -66,14 +67,14 @@ class VentoyUpdaterTest {
         val gptStructures = driver.backingBuffer.copyOfRange(512, 34 * 512)
 
         val result = VentoyUpdater(driver).update(
-            readAsset("boot/boot.img"),
-            readAsset("boot/core.img"),
-            bundledImage,
+            TestBootAssets.read("boot/boot.img"),
+            TestBootAssets.read("boot/core.img"),
+            targetImage,
         )
 
         assertEquals(PartitionStyle.GPT, result.partitionStyle)
         assertEquals(older, result.previousVersion)
-        assertEquals(bundledVersion, result.installedVersion)
+        assertEquals(targetVersion, result.installedVersion)
 
         // kernel_sector and the diskboot block list point at the GPT core image again.
         assertEquals(
@@ -88,8 +89,8 @@ class VentoyUpdaterTest {
         assertArrayEquals(gptStructures, driver.backingBuffer.copyOfRange(512, 34 * 512))
         assertArrayEquals(marker, driver.backingBuffer.copyOfRange(MARKER_OFFSET, MARKER_OFFSET + marker.size))
 
-        val report = DriveInspector(driver).inspect(bundledImage)
-        assertEquals(bundledVersion, report.ventoyVersion)
+        val report = DriveInspector(driver).inspect(targetImage)
+        assertEquals(targetVersion, report.ventoyVersion)
     }
 
     @Test
@@ -97,9 +98,9 @@ class VentoyUpdaterTest {
         val driver = MemoryBlockDeviceDriver(DISK_BYTES, VentoyConstants.SECTOR_SIZE)
         assertThrows<IOException> {
             VentoyUpdater(driver).update(
-                readAsset("boot/boot.img"),
-                readAsset("boot/core.img"),
-                bundledImage,
+                TestBootAssets.read("boot/boot.img"),
+                TestBootAssets.read("boot/core.img"),
+                targetImage,
             )
         }
         assertTrue(driver.backingBuffer.copyOfRange(0, 512).all { it.toInt() == 0 })
@@ -111,13 +112,13 @@ class VentoyUpdaterTest {
         val marker = writeMarker(driver, MARKER_SECTOR)
 
         val result = VentoyUpdater(driver).update(
-            readAsset("boot/boot.img"),
-            readAsset("boot/core.img"),
-            bundledImage,
+            TestBootAssets.read("boot/boot.img"),
+            TestBootAssets.read("boot/core.img"),
+            targetImage,
         )
 
         assertTrue(result.wasAlreadyCurrent)
-        assertEquals(bundledVersion, result.installedVersion)
+        assertEquals(targetVersion, result.installedVersion)
         assertArrayEquals(marker, driver.backingBuffer.copyOfRange(MARKER_OFFSET, MARKER_OFFSET + marker.size))
     }
 
@@ -132,50 +133,235 @@ class VentoyUpdaterTest {
     }
 
     private fun assertNewerVersionRejected(useGpt: Boolean) {
-        val newerVersion = bundledVersion.map { ch -> if (ch == '.') '.' else '9' }.joinToString("")
-        assertTrue(DriveInspector.compareVersions(newerVersion, bundledVersion) > 0)
+        val newerVersion = targetVersion.map { ch -> if (ch == '.') '.' else '9' }.joinToString("")
+        assertTrue(DriveInspector.compareVersions(newerVersion, targetVersion) > 0)
         val driver = installToMemoryDisk(useGpt, newerVersion)
         writeMarker(driver, MARKER_SECTOR)
         val before = driver.backingBuffer.copyOf()
 
         val error = assertThrows<IOException> {
             VentoyUpdater(driver).update(
-                readAsset("boot/boot.img"),
-                readAsset("boot/core.img"),
-                bundledImage,
+                TestBootAssets.read("boot/boot.img"),
+                TestBootAssets.read("boot/core.img"),
+                targetImage,
             )
         }
 
         assertTrue(error.message!!.contains("newer than bundled"))
         assertTrue(error.message!!.contains(newerVersion))
-        assertTrue(error.message!!.contains(bundledVersion))
+        assertTrue(error.message!!.contains(targetVersion))
         assertArrayEquals(before, driver.backingBuffer)
     }
 
-    private fun installToMemoryDisk(useGpt: Boolean, version: String?): MemoryBlockDeviceDriver {
+    @Test
+    fun `rejects a changed target before writing any sectors and accepts the confirmed target`() {
+        val driver = installToMemoryDisk(useGpt = true, version = olderVersion())
+        val target = checkNotNull(UpdateTarget.from(DriveInspector(driver).inspect(targetImage)))
+        val before = driver.backingBuffer.copyOf()
+        val boot = TestBootAssets.read("boot/boot.img")
+        val core = TestBootAssets.read("boot/core.img")
+        for (stale in listOf(
+            target.copy(capacity = target.capacity + 512),
+            target.copy(style = PartitionStyle.MBR),
+            target.copy(installed = targetVersion),
+            target.copy(available = "9.9.9"),
+            target.copy(layout = target.layout.copy(efiStartSector = target.layout.efiStartSector - 1)),
+        )) {
+            assertThrows<IOException> { VentoyUpdater(driver, stale).update(boot, core, targetImage) }
+            assertArrayEquals(before, driver.backingBuffer)
+        }
+        val result = VentoyUpdater(driver, target).update(boot, core, targetImage)
+        assertEquals(targetVersion, result.installedVersion)
+    }
+
+    @Test
+    fun `undersized GPT EFI partition cannot cause writes beyond its boundary`() {
+        val driver = installToMemoryDisk(useGpt = true, version = null)
+        val report = DriveInspector(driver).inspect(targetImage)
+        val layout = checkNotNull(report.ventoyLayout)
+        // Second GPT partition entry. Shorten its declared length by one sector.
+        java.nio.ByteBuffer.wrap(driver.backingBuffer).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            .putLong(2 * 512 + 128 + 40, layout.efiStartSector + layout.efiSectorCount - 2)
+        val before = driver.backingBuffer.copyOf()
+        val actual = DriveInspector(driver).inspect(targetImage)
+        assertEquals(layout.efiSectorCount - 1, actual.ventoyLayout?.efiSectorCount)
+        assertFalse(UpdateTarget.safeWriteRegions(actual))
+        assertThrows<IOException> {
+            VentoyUpdater(driver).update(
+                TestBootAssets.read("boot/boot.img"), TestBootAssets.read("boot/core.img"), targetImage,
+            )
+        }
+        assertArrayEquals(before, driver.backingBuffer)
+    }
+
+    @Test
+    fun `overlapping MBR data and EFI partitions are rejected before any write`() {
+        val driver = installToMemoryDisk(useGpt = false, version = null)
+        val table = java.nio.ByteBuffer.wrap(driver.backingBuffer).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        table.putInt(446 + 12, table.getInt(446 + 12) + 1)
+        val before = driver.backingBuffer.copyOf()
+        assertFalse(UpdateTarget.safeWriteRegions(DriveInspector(driver).inspect(targetImage)))
+        assertThrows<IOException> {
+            VentoyUpdater(driver).update(
+                TestBootAssets.read("boot/boot.img"), TestBootAssets.read("boot/core.img"), targetImage,
+            )
+        }
+        assertArrayEquals(before, driver.backingBuffer)
+    }
+
+    @Test
+    fun `a third partition cannot be overwritten by an MBR or GPT update`() {
+        for (gpt in listOf(false, true)) {
+            val driver = installToMemoryDisk(useGpt = gpt, version = null)
+            val efiStart = checkNotNull(DriveInspector(driver).inspect(targetImage).ventoyLayout).efiStartSector
+            val table = java.nio.ByteBuffer.wrap(driver.backingBuffer).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            for (start in listOf(128L, efiStart + 16L)) {
+                if (gpt) {
+                    val offset = 2 * 512 + 2 * 128
+                    table.put(offset, 1)
+                    table.putLong(offset + 32, start)
+                    table.putLong(offset + 40, start + 7)
+                } else {
+                    val offset = 446 + 2 * 16
+                    table.put(offset + 4, 0x83.toByte())
+                    table.putInt(offset + 8, start.toInt())
+                    table.putInt(offset + 12, 8)
+                }
+                assertUnsafeAndUnchanged(driver)
+            }
+        }
+    }
+
+    @Test
+    fun `a data partition and generic 32 MiB ESP do not identify an MBR Ventoy disk`() {
+        val driver = installToMemoryDisk(useGpt = false, version = null)
+        val efi = checkNotNull(DriveInspector(driver).inspect(targetImage).ventoyLayout).efiStartSector
+        // Keep a valid FAT16 volume, including GRUB, but remove the Ventoy label.
+        val start = (efi * 512).toInt()
+        val rootLabel = indexOf(targetImage, "VTOYEFI    \u0008".toByteArray(Charsets.US_ASCII))
+        assertTrue(rootLabel > 0)
+        for (offset in listOf(43, rootLabel)) {
+            "SYSTEM     ".toByteArray(Charsets.US_ASCII).copyInto(driver.backingBuffer, start + offset)
+        }
+        assertNotVentoyAndUnchanged(driver)
+
+        // An unformatted 0xEF partition is insufficient with or without a data partition.
+        driver.backingBuffer.fill(0, start, start + 512)
+        assertNotVentoyAndUnchanged(driver)
+        driver.backingBuffer.fill(0, 446, 462)
+        assertNotVentoyAndUnchanged(driver)
+    }
+
+    private fun assertNotVentoyAndUnchanged(driver: MemoryBlockDeviceDriver) {
+        val before = driver.backingBuffer.copyOf()
+        assertThrows<IOException> {
+            VentoyUpdater(driver).update(
+                TestBootAssets.read("boot/boot.img"), TestBootAssets.read("boot/core.img"), targetImage,
+            )
+        }
+        assertArrayEquals(before, driver.backingBuffer)
+        assertFalse(DriveInspector(driver).inspect(targetImage).ventoyDetected)
+    }
+
+    @Test
+    fun `a GPT backup declared inside VTOYEFI prevents updating the drive`() {
+        val driver = installToMemoryDisk(useGpt = true, version = null)
+        val efi = checkNotNull(DriveInspector(driver).inspect(targetImage).ventoyLayout).efiStartSector
+        val table = java.nio.ByteBuffer.wrap(driver.backingBuffer).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        table.putLong(512 + 32, efi + 48)
+        assertUnsafeAndUnchanged(driver)
+    }
+
+    @Test
+    fun `a GPT partition outside the declared usable range prevents an update`() {
+        val driver = installToMemoryDisk(useGpt = true, version = null)
+        val efi = checkNotNull(DriveInspector(driver).inspect(targetImage).ventoyLayout).efiStartSector
+        val table = java.nio.ByteBuffer.wrap(driver.backingBuffer).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        table.putLong(512 + 48, efi + VentoyConstants.VENTOY_SECTOR_NUM - 2)
+        assertUnsafeAndUnchanged(driver)
+    }
+
+    @Test
+    fun `a labelled MBR volume without a readable version requires a data partition for repair`() {
+        val driver = installToMemoryDisk(useGpt = false, version = null)
+        val version = "set VENTOY_VERSION=\"$targetVersion\"".toByteArray(Charsets.US_ASCII)
+        val offset = indexOf(driver.backingBuffer, version)
+        assertTrue(offset >= 0)
+        driver.backingBuffer.fill(0, offset, offset + version.size)
+        val report = DriveInspector(driver).inspect(targetImage)
+        assertTrue(report.ventoyDetected)
+        assertNull(report.ventoyVersion)
+        assertTrue(UpdateTarget.safeWriteRegions(report))
+        assertNull(UpdateTarget.from(report))
+
+        driver.backingBuffer.fill(0, 446, 462)
+        assertUnsafeAndUnchanged(driver)
+    }
+
+    @Test
+    fun `a partition after VTOYEFI in reserved space stays intact`() {
+        val driver = installToMemoryDisk(useGpt = false, version = null, reserve = 8192)
+        val table = java.nio.ByteBuffer.wrap(driver.backingBuffer).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        val offset = 446 + 2 * 16
+        val start = driver.blocks - 8192
+        table.put(offset + 4, 0x83.toByte())
+        table.putInt(offset + 8, start.toInt())
+        table.putInt(offset + 12, 8192)
+        val marker = writeMarker(driver, start)
+        val confirmed = checkNotNull(UpdateTarget.from(DriveInspector(driver).inspect(targetImage)))
+        VentoyUpdater(driver, confirmed).update(
+            TestBootAssets.read("boot/boot.img"), TestBootAssets.read("boot/core.img"), targetImage,
+        )
+        assertArrayEquals(marker, driver.backingBuffer.copyOfRange((start * 512).toInt(), (start * 512).toInt() + marker.size))
+    }
+
+    @Test
+    fun `a GPT array spanning the core image makes the drive read only`() {
+        val driver = installToMemoryDisk(useGpt = true, version = null)
+        val table = java.nio.ByteBuffer.wrap(driver.backingBuffer).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        table.putInt(512 + 80, 132) // 33 sectors from LBA 2 occupy the first core sector.
+        assertUnsafeAndUnchanged(driver)
+    }
+
+    private fun assertUnsafeAndUnchanged(driver: MemoryBlockDeviceDriver) {
+        val before = driver.backingBuffer.copyOf()
+        val inspected = DriveInspector(driver).inspect(targetImage)
+        assertTrue(inspected.ventoyDetected)
+        assertFalse(UpdateTarget.safeWriteRegions(inspected))
+        assertNull(UpdateTarget.from(inspected))
+        assertThrows<IOException> {
+            VentoyUpdater(driver).update(
+                TestBootAssets.read("boot/boot.img"), TestBootAssets.read("boot/core.img"), targetImage,
+            )
+        }
+        assertArrayEquals(before, driver.backingBuffer)
+    }
+
+    private fun installToMemoryDisk(useGpt: Boolean, version: String?, reserve: Long = 0): MemoryBlockDeviceDriver {
         val driver = MemoryBlockDeviceDriver(DISK_BYTES, VentoyConstants.SECTOR_SIZE)
-        val image = if (version == null) bundledImage else patchedBundledImage(version)
+        val image = if (version == null) targetImage else patchedTargetImage(version)
         VentoyInstaller(driver).install(
-            bootImg = readAsset("boot/boot.img"),
-            coreImg = readAsset("boot/core.img"),
+            bootImg = TestBootAssets.read("boot/boot.img"),
+            coreImg = TestBootAssets.read("boot/core.img"),
             ventoyDiskImg = image,
             useGpt = useGpt,
+            reserveSectors = reserve,
         )
         return driver
     }
 
-    /** Same-length version string that sorts older than the bundled one, e.g. 1.1.17 -> 0.0.00. */
+    /** Same-length version string that sorts older than the target one, e.g. 1.1.19 -> 0.0.00. */
     private fun olderVersion(): String {
-        return bundledVersion.map { ch -> if (ch == '.') '.' else '0' }.joinToString("")
+        return targetVersion.map { ch -> if (ch == '.') '.' else '0' }.joinToString("")
     }
 
-    private fun patchedBundledImage(newVersion: String): ByteArray {
-        val image = bundledImage.copyOf()
-        val needle = "set VENTOY_VERSION=\"$bundledVersion\"".toByteArray(Charsets.US_ASCII)
+    private fun patchedTargetImage(newVersion: String): ByteArray {
+        val image = targetImage.copyOf()
+        val needle = "set VENTOY_VERSION=\"$targetVersion\"".toByteArray(Charsets.US_ASCII)
         val replacement = "set VENTOY_VERSION=\"$newVersion\"".toByteArray(Charsets.US_ASCII)
         require(needle.size == replacement.size) { "version length mismatch" }
         val index = indexOf(image, needle)
-        require(index >= 0) { "version line not found in bundled image" }
+        require(index >= 0) { "version line not found in test image" }
         System.arraycopy(replacement, 0, image, index, replacement.size)
         return image
     }
@@ -211,16 +397,6 @@ class VentoyUpdaterTest {
             if (matched) return index
         }
         return -1
-    }
-
-    private fun readAsset(relativePath: String): ByteArray {
-        val asset = listOf(
-            File("src/main/assets", relativePath),
-            File("app/src/main/assets", relativePath),
-            File("../app/src/main/assets", relativePath),
-        ).firstOrNull(File::isFile)
-            ?: error("Could not locate bundled asset $relativePath")
-        return asset.readBytes()
     }
 
     private companion object {

@@ -8,6 +8,7 @@ kotlin = "2.1.0"
 kotlinx-coroutines = "1.7.3"
 test-core = "1.6.1"
 test-runner = "1.6.2"
+xz = "1.13"
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "android-gradle-plugin" }
@@ -24,3 +25,4 @@ junit-jupiter = { group = "org.junit.jupiter", name = "junit-jupiter", version.r
 kotlin-stdlib-jdk8 = { group = "org.jetbrains.kotlin", name = "kotlin-stdlib-jdk8", version.ref = "kotlin" }
 test-core = { group = "androidx.test", name = "core", version.ref = "test-core" }
 test-runner = { group = "androidx.test", name = "runner", version.ref = "test-runner" }
+xz = { group = "org.tukaani", name = "xz", version.ref = "xz" }

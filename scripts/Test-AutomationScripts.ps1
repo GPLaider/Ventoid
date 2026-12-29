@@ -157,8 +157,15 @@ Invoke-Step "Append one immutable F-Droid build" {
         Out-File -LiteralPath (Join-Path $OutputDir "fdroid-submit-dry-run.json") -Encoding utf8
 }
 
+Invoke-Step "Test FAT16 cleanup and GRUB configuration changes" {
+    & python -B -m unittest discover -s scripts/fdroid -p "test_*.py"
+    if ($LASTEXITCODE -ne 0) {
+        throw "Packaging tests failed."
+    }
+}
+
 Invoke-Step "Inspect signed EFI files inside ventoy.disk.img" {
-    $assetCheck = (& python scripts/fdroid/check_assets.py --repo . 2>&1) -join "`n"
+    $assetCheck = (& python -B scripts/fdroid/check_assets.py --repo . 2>&1) -join "`n"
     if ($LASTEXITCODE -ne 0) {
         throw "Asset verification failed:`n$assetCheck"
     }
@@ -175,7 +182,11 @@ Invoke-Step "Inspect signed EFI files inside ventoy.disk.img" {
         "ventoy/ventoy_x86.cpio OK",
         "ventoy/7z absent",
         "ventoy/imdisk absent",
-        "ventoy/memdisk absent"
+        "ventoy/memdisk absent",
+        "ventoy/common_bootmgr.xz absent",
+        "ventoy/common_bcd.xz absent",
+        "FAT16 free clusters zero OK",
+        "grub/grub.cfg dangling references absent"
     )) {
         Assert-True -Condition $assetCheck.Contains($expected) -Message "Asset verification did not prove '$expected'."
     }

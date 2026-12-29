@@ -40,10 +40,15 @@ jobs:
 
       - name: Validate automation scripts
         shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: ./scripts/Test-AutomationScripts.ps1
 
       - name: Verify Android build and lint
         run: ./gradlew :libusboid-core:test :libusboid-android:testDebugUnitTest :libusboid-android:lintRelease :app:lintRelease :app:testDebugUnitTest :app:assembleRelease :app:bundleRelease
+
+      - name: Check bundled release contents
+        run: python3 scripts/check_android_package.py app/build/outputs/apk/release/*.apk app/build/outputs/bundle/release/*.aab
 
   android-ui:
     runs-on: ubuntu-latest
@@ -87,7 +92,11 @@ jobs:
             fi
             sleep 2
           done
-          adb -s emulator-5554 shell input keyevent 82
+          adb -s emulator-5554 shell input keyevent KEYCODE_WAKEUP
+          adb -s emulator-5554 shell wm dismiss-keyguard
+          adb -s emulator-5554 shell settings put global window_animation_scale 0
+          adb -s emulator-5554 shell settings put global transition_animation_scale 0
+          adb -s emulator-5554 shell settings put global animator_duration_scale 0
 
       - name: Verify UI, rotation, confirmation, and diagnostic exports
         shell: bash
@@ -97,13 +106,29 @@ jobs:
           adb -s emulator-5554 shell am instrument -w com.ventoid.app.test/androidx.test.runner.AndroidJUnitRunner | tee android-ui.log
           grep -E '^OK \([1-9][0-9]* tests?\)' android-ui.log
 
+      - name: Check isolated debug trials
+        shell: bash
+        run: |
+          run_trial() {
+            local option="$1" suffix="$2"
+            shift 2
+            ./gradlew "-P${option}=true" :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
+            python3 scripts/check_android_package.py "$@" app/build/outputs/apk/debug/app-debug.apk
+            adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk
+            adb -s emulator-5554 install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb -s emulator-5554 shell am instrument -w "com.ventoid.app.$suffix.test/androidx.test.runner.AndroidJUnitRunner" | tee "android-ui-$suffix.log"
+            grep -E '^OK \([1-9][0-9]* tests?\)' "android-ui-$suffix.log"
+          }
+          run_trial ventoidLocalPackage localpackage --local-package
+          run_trial ventoidUpdateOnly updatetrial
+
       - name: Retain emulator test logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: android-ui-logs
           path: |
-            android-ui.log
+            android-ui*.log
             emulator.log
           retention-days: 7
 

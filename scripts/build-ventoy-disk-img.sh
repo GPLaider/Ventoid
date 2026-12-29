@@ -4,8 +4,9 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VENTOY_SRC="${VENTOY_SRC:-$ROOT_DIR/build/ventoy-src}"
 OUT_IMG="${OUT_IMG:-$ROOT_DIR/app/src/main/assets/ventoy/ventoy.disk.img}"
-OUT_SHA256="${OUT_SHA256:-$ROOT_DIR/app/src/main/assets/ventoy/ventoy.disk.img.sha256}"
-WORK_DIR="${WORK_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/ventoy-disk-img.XXXXXX")}"
+OUT_SHA256="${OUT_SHA256:-${OUT_IMG}.sha256}"
+# Remove only the temporary directory this invocation owns.
+WORK_DIR="$(mktemp -d "${WORK_DIR:-${TMPDIR:-/tmp}}/ventoy-disk-img.XXXXXX")"
 # Keep FAT metadata independent of fdroidserver's checkout-dependent epoch.
 SOURCE_DATE_EPOCH="${VENTOID_IMAGE_EPOCH:-1735689600}"
 export SOURCE_DATE_EPOCH
@@ -35,6 +36,7 @@ need mkfs.vfat
 need mcopy
 need mmd
 need gzip
+need python3
 need sha256sum
 need sort
 need tar
@@ -88,6 +90,7 @@ done
 mkdir -p "$WORK_DIR/root/grub" "$(dirname "$OUT_IMG")"
 
 cp -a "$GRUB_DIR/grub.cfg" "$WORK_DIR/root/grub/"
+python3 "$ROOT_DIR/scripts/fdroid/sanitize_grub.py" "$WORK_DIR/root/grub/grub.cfg"
 find "$GRUB_DIR" -mindepth 1 -maxdepth 1 ! -name grub.cfg -exec cp -a '{}' "$WORK_DIR/root/grub/" ';'
 
 (
@@ -120,6 +123,15 @@ cp -a "$INSTALL_DIR/ventoy" "$WORK_DIR/root/"
 cp -a "$INSTALL_DIR/EFI" "$WORK_DIR/root/"
 mkdir -p "$WORK_DIR/root/tool"
 
+# Always exclude Microsoft bootmgr/BCD payloads without a verified
+# redistribution basis, even when DEBLOB_FDROID is disabled.
+rm -f "$WORK_DIR/root/ventoy/common_bootmgr.xz" "$WORK_DIR/root/ventoy/common_bcd.xz"
+if [ -e "$WORK_DIR/root/ventoy/common_bootmgr.xz" ] || [ -L "$WORK_DIR/root/ventoy/common_bootmgr.xz" ] ||
+    [ -e "$WORK_DIR/root/ventoy/common_bcd.xz" ] || [ -L "$WORK_DIR/root/ventoy/common_bcd.xz" ]; then
+    echo "failed to remove common_bootmgr.xz/common_bcd.xz from staged tree" >&2
+    exit 1
+fi
+
 # Always ship the MOK enrollment certificate used by the Secure Boot chain.
 if [ -f "$INSTALL_DIR/tool/ENROLL_THIS_KEY_IN_MOKMANAGER.cer" ]; then
     cp -a "$INSTALL_DIR/tool/ENROLL_THIS_KEY_IN_MOKMANAGER.cer" "$WORK_DIR/root/"
@@ -144,6 +156,11 @@ if [ "$DEBLOB_FDROID" = "1" ]; then
     # These firmware-trusted files are pinned and verified as documented in ASSET_PROVENANCE.md.
     rm -rf "$WORK_DIR/root/ventoy/7z" "$WORK_DIR/root/ventoy/imdisk"
     rm -f "$WORK_DIR/root/ventoy/memdisk"
+    if [ -e "$WORK_DIR/root/ventoy/7z" ] || [ -e "$WORK_DIR/root/ventoy/imdisk" ] ||
+        [ -e "$WORK_DIR/root/ventoy/memdisk" ]; then
+        echo "failed to remove legacy non-Secure-Boot blobs from staged tree" >&2
+        exit 1
+    fi
 fi
 
 find "$WORK_DIR/root/grub/i386-pc" -name '*.img' -delete 2>/dev/null || true
@@ -171,6 +188,9 @@ copy_tree() {
 }
 
 copy_tree "$WORK_DIR/root" ::
+
+python3 "$ROOT_DIR/scripts/fdroid/fat16_free.py" blank "$OUT_IMG"
+python3 "$ROOT_DIR/scripts/fdroid/fat16_free.py" check "$OUT_IMG"
 
 (
     cd "$(dirname "$OUT_IMG")"

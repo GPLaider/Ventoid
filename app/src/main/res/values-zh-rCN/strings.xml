@@ -184,4 +184,36 @@
     <string name="copy_confirm_non_bootable">\n此文件类型在 Ventoy 中可能无法启动。</string>
     <string name="copy_confirm_start">开始复制</string>
     <string name="copy_result_source_sha256">源 SHA-256：%1$s</string>
+    <string name="unsupported_sector_size_reason">Ventoy 需要 512 字节逻辑扇区，但此驱动器报告的是 %1$d 字节扇区（常见于 4Kn 外置驱动器和硬盘盒）。未写入任何数据。请换用 512 字节的 USB 盘或其他 USB 适配器。</string>
+    <string name="install_confirm_gpt_autoswitched">此驱动器容量超过 MBR 的 2 TiB 上限，因此 Ventoid 已将分区方案从 MBR 切换为 GPT。</string>
+    <string name="post_install_remount_guide">Ventoy 已安装完成。如果几秒内文件管理器中没有出现 exFAT 数据分区，请安全拔出并重新连接 U 盘。然后将 ISO 文件复制到较大的 exFAT 分区，而不是 VTOYEFI。</string>
+    <string name="post_install_open_files">打开文件管理器</string>
+    <string name="open_files_unavailable">此设备上没有可用于打开 U 盘的文件管理器应用。</string>
+    <string name="post_install_notification_text">Ventoy 已就绪。必要时请重新连接 U 盘，然后将 ISO 复制到 exFAT 分区。</string>
+    <string name="help_tab_quickstart">快速开始</string>
+    <string name="help_tab_secure_boot">Secure Boot / MOK</string>
+    <string name="help_tab_boot_compat">启动兼容性</string>
+    <string name="help_share_guide">分享指南</string>
+    <string name="help_share_unavailable">此设备上没有可用于分享指南的应用。</string>
+    <string name="post_install_mok_guide">Secure Boot / MOK 指南</string>
+    <string name="guide_secure_boot_mok_body">启用安全启动后的首次启动\n\n仅在自己管理的电脑上注册可信的证书。使用单位的电脑前请先咨询管理员。\n\n1. 以 UEFI 模式从 USB 设备启动。\n2. 如果出现 MokManager，请选择 Enroll key from disk，然后在 VTOYEFI 分区中选择 ENROLL_THIS_KEY_IN_MOKMANAGER.cer。\n3. 确认证书可信后再注册。不确定时请取消。重启后再次选择 USB 设备。\n\nVentoy 默认不强制验证后续 EFI 文件的签名。要遵循 UEFI 策略，请将数据分区 /ventoy/ventoy.json 的 control 中的 VTOY_SECURE_BOOT_POLICY 设为 1，默认值为 0。Ventoid 的文件检查无法确定固件是否信任证书。请另外验证 ISO。</string>
+    <string name="guide_boot_compatibility_body">启动菜单与故障排查\n\n1. 开机时打开启动菜单并选择 USB 设备，常用按键有 F12、Esc 或 F9。找不到设备时请检查固件启动模式并尝试其他 USB 接口。\n\n2. 找不到 ISO 时，请检查文件是否已完整复制到较大的 exFAT 分区。使用 Ventoid 检查设备并验证 ISO 校验和。\n\n3. 显示异常时可查看 F5 工具菜单。Linux ISO 在普通模式下无法启动时，可尝试 GRUB2 选项或 Ctrl+R。\n\n4. 如果 Windows 安装程序提示缺少存储驱动，请验证镜像并使用电脑厂商提供的驱动。本版本未包含可选的 WinPE WIMBOOT 备用启动路径。\n\n5. 如果安全启动阻止启动，请查看安全启动 / MOK 指南。不同固件的支持情况有所不同。</string>
+    <string name="error_hint_cache_sync">请尝试其他 USB 驱动器、OTG 适配器或带电源的集线器，然后重新分析驱动器再重试。</string>
+    <string name="error_hint_sector_size">请使用 512 字节逻辑扇区的 USB 驱动器，避免 4Kn 驱动器和硬盘盒。</string>
+    <string name="error_hint_disconnected">请重新连接适配器或使用带电源的集线器，然后重新分析驱动器再重试。</string>
+    <string name="error_hint_capacity">请检查驱动器容量、保留空间和可用空间，然后使用更小的值或其他驱动器重试。</string>
+    <string name="error_hint_verification">请重新连接驱动器、进行分析后重试。如果仍然失败，请更换 USB 驱动器或数据线。</string>
+    <string name="error_hint_permission">请重新连接 USB 驱动器并允许 USB 权限提示，或尝试其他 OTG 适配器。</string>
+    <string name="error_hint_unknown">请检查诊断日志，重新连接驱动器，然后使用其他适配器或驱动器重试。</string>
+    <string name="last_prepared_summary">上次准备：Ventoy %1$s · %2$s · %3$s</string>
+    <string name="diagnostics_error_code_line">错误代码：%1$s</string>
+    <string name="diagnostics_compat_template">兼容性报告模板（分享问题时复制）：\n电脑型号：\nBIOS 或 UEFI 固件及版本：\nSecure Boot（开启/关闭）和 MOK 结果：\nUSB 驱动器和 OTG 适配器：\nVentoid 版本：\n测试的 ISO（名称和来源）：\n启动模式（UEFI/CSM）及尝试的 Ventoy 快捷键：\n结果（发生了什么以及错误信息）：</string>
+
+    <string name="secure_boot_not_imported">导入 Ventoy 1.1.19 包以检查 Ventoy EFI 文件。</string>
+    <string name="package_status_invalid">无法验证已导入的 Ventoy 包。请重新导入官方包或将其移除。</string>
+    <string name="package_required_for_write">准备或更新 USB 驱动器之前，请先导入并验证官方 Ventoy 1.1.19 包。</string>
+    <string name="update_confirm_title">要更新此 Ventoy 驱动器吗？</string>
+    <string name="update_confirm_message">设备：%1$s\n已安装的 Ventoy：%2$s\n内置的 Ventoy：%3$s\n\n此操作会写入驱动器的 Ventoy 启动文件。请先备份重要数据。数据分区通常会保留。取消不会写入任何内容。</string>
+    <string name="update_only_unsupported">此仅限更新的版本无法安装或擦除驱动器。未向驱动器写入任何内容。</string>
+    <string name="update_unsafe_layout">无法验证分区边界，更新已停用。驱动器未更改。</string>
 </resources>

@@ -20,6 +20,7 @@ data class VentoyLayoutInfo(
     val dataSectorCount: Long?,
     val efiStartSector: Long,
     val efiSectorCount: Long,
+    val hasWriteConflict: Boolean = false,
 )
 
 /** Actionable findings attached to a [DriveReport]. */
@@ -74,13 +75,13 @@ class DriveInspector(
     private val blockDevice: BlockDeviceDriver,
 ) {
     @Throws(IOException::class)
-    fun inspect(bundledVentoyImage: ByteArray): DriveReport {
+    fun inspect(bundledVentoyImage: ByteArray?): DriveReport {
         val blockSize = blockDevice.blockSize
         val capacityBytes = blockDevice.blocks * blockSize.toLong()
         val gptRecommended = isGptRecommended(capacityBytes)
         val notes = linkedSetOf<DriveNote>()
         if (gptRecommended) notes += DriveNote.GPT_RECOMMENDED_OVER_2TB
-        val bundledVersion = readBundledVentoyVersion(bundledVentoyImage)
+        val bundledVersion = bundledVentoyImage?.let(::readBundledVentoyVersion)
 
         val source = BlockDeviceSectorSource(blockDevice)
         val sector0 = source.readSectors(0, 1)
@@ -109,7 +110,14 @@ class DriveInspector(
             style = PartitionStyle.MBR
             layout = readMbrVentoyLayout(sector0)
         }
-        if (layout == null) {
+        // Type 0xEF and size alone also match ordinary MBR EFI system partitions.
+        // GPT has its own partition name. On MBR, require the FAT label before
+        // offering a repair, even when the GRUB version cannot be read.
+        val efiVolume = layout?.let {
+            runCatching { Fat16Volume.open(BlockDeviceSectorSource(blockDevice, it.efiStartSector)) }
+                .getOrNull()?.takeIf { volume -> volume.volumeLabel.equals(EFI_NAME, ignoreCase = true) }
+        }
+        if (layout == null || (style == PartitionStyle.MBR && efiVolume == null)) {
             notes += DriveNote.NOT_VENTOY
             return DriveReport(
                 capacityBytes = capacityBytes,
@@ -125,11 +133,7 @@ class DriveInspector(
             )
         }
 
-        val grubCfg = runCatching {
-            Fat16Volume.open(BlockDeviceSectorSource(blockDevice, layout.efiStartSector))
-                ?.takeIf { it.volumeLabel.equals(EFI_NAME, ignoreCase = true) }
-                ?.readTextFile(GRUB_CFG_PATH)
-        }.getOrNull()
+        val grubCfg = runCatching { efiVolume?.readTextFile(GRUB_CFG_PATH) }.getOrNull()
         val ventoyVersion = grubCfg?.let(::extractVentoyVersion)
         if (ventoyVersion == null) notes += DriveNote.VERSION_UNREADABLE
 
@@ -207,19 +211,22 @@ class DriveInspector(
         var dataCount: Long? = null
         var efiStart: Long? = null
         var efiCount: Long? = null
+        val otherPartitions = mutableListOf<LongRange>()
+        var ambiguousEfi = false
         for (index in 0 until VentoyConstants.MBR_PARTITION_ENTRIES) {
             val offset = 446 + index * VentoyConstants.MBR_PARTITION_ENTRY_SIZE
             val type = sector0[offset + 4].toInt() and 0xFF
             val start = leUint(sector0, offset + 8)
             val count = leUint(sector0, offset + 12)
-            if (count == 0L) continue
+            if (type == 0 || count == 0L) continue
+            if (type == VentoyConstants.MBR_PART2_TYPE_EFI && count == VentoyConstants.VENTOY_SECTOR_NUM.toLong()) {
+                if (efiStart != null) ambiguousEfi = true
+                efiStart = start
+                efiCount = count
+                continue
+            }
+            otherPartitions += start until (start + count)
             when (type) {
-                VentoyConstants.MBR_PART2_TYPE_EFI -> {
-                    if (count == VentoyConstants.VENTOY_SECTOR_NUM.toLong()) {
-                        efiStart = start
-                        efiCount = count
-                    }
-                }
                 VentoyConstants.MBR_PART1_TYPE_EXFAT_NTFS, MBR_TYPE_FAT32_CHS, MBR_TYPE_FAT32_LBA -> {
                     if (dataStart == null) {
                         dataStart = start
@@ -233,8 +240,19 @@ class DriveInspector(
             dataStartSector = dataStart,
             dataSectorCount = dataCount,
             efiStartSector = start,
-            efiSectorCount = efiCount ?: VentoyConstants.VENTOY_SECTOR_NUM.toLong(),
+            efiSectorCount = efiCount ?: return null,
+            hasWriteConflict = ambiguousEfi || conflictsWithUpdate(start, otherPartitions),
         )
+    }
+
+    /** Account for all occupied entries, including filesystems the inspector cannot browse. */
+    private fun conflictsWithUpdate(efiStart: Long, others: List<LongRange>): Boolean {
+        val efiSize = VentoyConstants.VENTOY_SECTOR_NUM.toLong()
+        if (efiStart < VentoyConstants.PART1_START_SECTOR || efiStart > blockDevice.blocks - efiSize) return true
+        return others.any { range ->
+            range.isEmpty() || range.first < VentoyConstants.PART1_START_SECTOR || range.last >= blockDevice.blocks ||
+                (range.first < efiStart + efiSize && range.last >= efiStart)
+        }
     }
 
     @Throws(IOException::class)
@@ -243,6 +261,9 @@ class DriveInspector(
         val signature = GPT_SIGNATURE.toByteArray(StandardCharsets.US_ASCII)
         if (!header.copyOfRange(0, signature.size).contentEquals(signature)) return null
         val le = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+        val backupLba = le.getLong(32)
+        val firstUsable = le.getLong(40)
+        val lastUsable = le.getLong(48)
         val entriesLba = le.getLong(72)
         val entryCount = le.getInt(80)
         val entrySize = le.getInt(84)
@@ -253,7 +274,13 @@ class DriveInspector(
         }
         val totalBytes = entryCount * entrySize
         val sectors = (totalBytes + SectorSource.SECTOR_SIZE - 1) / SectorSource.SECTOR_SIZE
+        if (entriesLba > blockDevice.blocks - sectors) return null
         val entries = source.readSectors(entriesLba, sectors)
+        // Updating core.img starts at LBA 34. A larger or shifted table stays inspectable.
+        var conflict = entriesLba > VentoyConstants.CORE_IMG_OFFSET_SECTOR_GPT - sectors ||
+            backupLba != blockDevice.blocks - 1 || firstUsable < entriesLba + sectors ||
+            firstUsable > lastUsable || lastUsable >= backupLba - sectors
+        val otherPartitions = mutableListOf<LongRange>()
 
         var dataStart: Long? = null
         var dataCount: Long? = null
@@ -272,12 +299,15 @@ class DriveInspector(
             if (typeZero) continue
             val firstLba = leLong(entries, offset + 32)
             val lastLba = leLong(entries, offset + 40)
-            when (utf16Name(entries, offset + 56, 72)) {
-                EFI_NAME -> {
-                    efiStart = firstLba
-                    efiCount = lastLba - firstLba + 1
-                }
-                DATA_GPT_NAME -> {
+            if (firstLba < firstUsable || lastLba > lastUsable || firstLba > lastLba) conflict = true
+            val name = utf16Name(entries, offset + 56, 72)
+            if (name == EFI_NAME) {
+                if (efiStart != null) conflict = true
+                efiStart = firstLba
+                efiCount = lastLba - firstLba + 1
+            } else {
+                if (!conflict) otherPartitions += firstLba..lastLba
+                if (name == DATA_GPT_NAME) {
                     dataStart = firstLba
                     dataCount = lastLba - firstLba + 1
                 }
@@ -288,7 +318,8 @@ class DriveInspector(
             dataStartSector = dataStart,
             dataSectorCount = dataCount,
             efiStartSector = start,
-            efiSectorCount = efiCount ?: VentoyConstants.VENTOY_SECTOR_NUM.toLong(),
+            efiSectorCount = efiCount ?: return null,
+            hasWriteConflict = conflict || conflictsWithUpdate(start, otherPartitions),
         )
     }
 
@@ -318,8 +349,8 @@ class DriveInspector(
         private val BOOTABLE_EXTENSIONS = setOf("iso", "img", "vhd", "vhdx", "vdi", "wim", "efi")
         private val versionPattern = Regex("""set\s+VENTOY_VERSION\s*=\s*"([^"]+)""")
 
-        /** Largest byte capacity an MBR table can describe (0xFFFFFFFF 512-byte sectors). */
-        const val MBR_MAX_ADDRESSABLE_BYTES: Long = 0xFFFF_FFFFL * SectorSource.SECTOR_SIZE
+        /** LBA 0 through 0xFFFFFFFF inclusive give 2^32 addressable sectors. */
+        const val MBR_MAX_ADDRESSABLE_BYTES: Long = 0x1_0000_0000L * SectorSource.SECTOR_SIZE
 
         /** Drives beyond the MBR limit need GPT to keep the whole capacity usable. */
         fun isGptRecommended(capacityBytes: Long): Boolean {

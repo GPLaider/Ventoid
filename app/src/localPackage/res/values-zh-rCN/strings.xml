@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hero_subtitle">Android USB 写入工具</string>
+    <string name="inspect_line_bundled">支持的版本：%1$s</string>
+    <string name="inspect_note_up_to_date">已安装的 Ventoy 与支持的版本一致。</string>
+    <string name="inspect_note_newer_than_bundled">已安装的 Ventoy 比支持的版本更新。已阻止对此驱动器降级。</string>
+    <string name="update_status_detected">已安装：%1$s · 支持的版本：%2$s</string>
+    <string name="update_already_current">已安装的 Ventoy 与支持的版本一致，已就地修复。</string>
+    <string name="bundled_efi_label">Ventoy EFI</string>
+    <string name="secure_boot_checking">正在检查本地 Ventoy EFI 标记…</string>
+    <string name="secure_boot_verified">已找到 Ventoy EFI 标记。此处未验证实体设备上的 Secure Boot 启动。</string>
+    <string name="secure_boot_log">Ventoy EFI 标记扫描找到了预期文件名。</string>
+    <string name="secure_boot_limited_log">Ventoy EFI 镜像缺少一个或多个预期文件名。</string>
+    <string name="help_body">1. 导入 Ventoy 包\nVentoid 不提供 Ventoy 文件。请从官方 Ventoy 1.1.19 发布页面（https://github.com/ventoy/Ventoy/releases/tag/v1.1.19）获取 Windows ZIP 或 Linux .tar.gz 文件，然后在 Ventoid 中点击“导入 Ventoy 包”并选择该文件。Ventoid 会在此设备上验证并保存，用于准备 USB 和更新。之后可以重新导入或移除。非标准的 WinPE WIMBOOT 后备方式不可用。\n\n2. 准备 USB 驱动器\n通过 OTG 连接驱动器。“准备 USB”会擦除驱动器；更新或修复会保留现有数据分区。请保持连接，直到最终检查完成。\n\n3. 复制 ISO 文件\n准备完成后，必要时重新连接驱动器。使用 Android 文件应用或其他文件管理器，将 ISO 复制到较大的 exFAT 分区，而非 VTOYEFI。Ventoid 不下载 ISO。\n\n4. 启动电脑\n在电脑启动菜单中选择 USB 驱动器，然后在 Ventoy 菜单中选择 ISO。MBR 支持传统 BIOS 和 UEFI；GPT 也具有 BIOS 启动路径，但固件支持情况有所不同。\n\n5. Secure Boot 与 MOK 注册\n部分启用 Secure Boot 的电脑首次启动时会显示验证错误或 MokManager。对于 Ventoy 1.1.19 启动链，选择 Enroll key from disk，在 VTOYEFI 分区中选择 ENROLL_THIS_KEY_IN_MOKMANAGER.cer。检查并确认该证书后重新启动。菜单文字可能不同。仅注册可信的密钥。\n\n6. 遇到问题\n尝试其他 OTG 适配器或带电源的 USB 集线器。断开连接后请重新分析驱动器。可在诊断报告中检查并分享最近日志。准备成功不代表所有 ISO 和固件都能启动。</string>
+    <string name="app_name">Ventoid Local</string>
+    <string name="hero_title">Ventoid Local</string>
+    <string name="help_trust_section">信任与验证\nVentoid %1$s (%2$d) · 离线、无需 Root、没有 INTERNET 权限、无广告和统计 · GPL-3.0-only，F-Droid 版本由源码构建。\n已导入的 Ventoy 1.1.19 ventoy.disk.img SHA-256：%3$s</string>
+    <string name="package_title">Ventoy 包</string>
+    <string name="package_explanation">Ventoid 不提供 Ventoy 文件。请一次性导入官方 Ventoy 1.1.19 的 Windows ZIP 或 Linux .tar.gz 文件。Ventoid 会在此设备上验证，并用于准备 USB 和更新。非标准的 WinPE WIMBOOT 后备方式不可用。</string>
+    <string name="package_status_checking">正在检查本地 Ventoy 包…</string>
+    <string name="package_status_missing">尚未导入 Ventoy 1.1.19。请导入后再准备或更新 USB 驱动器。</string>
+    <string name="package_status_ready">Ventoy 1.1.19 包已导入并通过验证。</string>
+    <string name="package_status_importing">正在导入并验证 Ventoy 包…</string>
+    <string name="package_status_clearing">正在移除已导入的 Ventoy 包…</string>
+    <string name="package_import_button">导入 Ventoy 包</string>
+    <string name="package_import_again_button">重新导入</string>
+    <string name="package_remove_button">移除已导入的包</string>
+    <string name="package_remove_confirm_title">移除已导入的 Ventoy 包？</string>
+    <string name="package_remove_confirm_message">再次导入 Ventoy 1.1.19 之前，将无法准备或更新 USB 驱动器。不会更改 USB 驱动器。</string>
+    <string name="package_remove_confirm_action">移除</string>
+    <string name="package_import_success">Ventoy 包已导入并通过验证。</string>
+    <string name="package_clear_success">已移除导入的 Ventoy 包。</string>
+    <string name="package_import_failed">无法导入 Ventoy 包。请选择官方 Ventoy 1.1.19 的 Windows ZIP 或 Linux .tar.gz 文件。先前验证过的包已保留。</string>
+    <string name="package_clear_failed">无法移除已导入的 Ventoy 包。不会更改 USB 驱动器。请重试。</string>
+    <string name="package_picker_unavailable">没有可用于选择 Ventoy 包的文件选择器。</string>
+    <string name="package_source_button">打开官方 Ventoy 1.1.19 页面</string>
+    <string name="package_source_unavailable">没有可用于打开 Ventoy 发布页面的浏览器。</string>
+    <string name="package_operation_busy">请等待 Ventoy 包操作完成。</string>
+</resources>

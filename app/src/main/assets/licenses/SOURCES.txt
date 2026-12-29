@@ -1,0 +1,161 @@
+Ventoid source and license information
+======================================
+
+Ventoid is licensed under GPL-3.0-only. See GPL-3.0.txt. The vendored
+libusboid engine is licensed under GPL-3.0-or-later. See libusboid.txt for
+its notice and upstream source reference. Kotlin, kotlinx.coroutines, and
+AndroidX are used under Apache License 2.0 (see Apache-2.0.txt).
+
+- Kotlin: https://github.com/JetBrains/kotlin
+- kotlinx.coroutines: https://github.com/Kotlin/kotlinx.coroutines
+- AndroidX: https://developer.android.com/jetpack/androidx
+
+This software comes without warranty.
+
+Ventoid source
+--------------
+
+Releases: https://github.com/GPLaider/Ventoid/releases
+Tags: https://github.com/GPLaider/Ventoid/tags
+
+Open the tag matching the version installed on your device, download the
+source archive for that tag, and see the scripts and ASSET_PROVENANCE.md in
+that archive.
+
+Bundled Ventoy 1.1.19 assets
+----------------------------
+
+Upstream project: https://github.com/ventoy/Ventoy/tree/ddea24e438671d4ce84e2223ae050ad9f5e0766c
+
+Attribution and provenance details:
+
+- https://github.com/ventoy/Ventoy/blob/ddea24e438671d4ce84e2223ae050ad9f5e0766c/BLOB_List.md
+- https://github.com/ventoy/Ventoy/tree/ddea24e438671d4ce84e2223ae050ad9f5e0766c/License
+- https://github.com/ventoy/Ventoy/blob/ddea24e438671d4ce84e2223ae050ad9f5e0766c/DOC/BuildVentoyFromSource.txt
+
+Ventoy's own modules and tools are under GPLv3+ as stated in
+License/license-ventoy.txt. The full upstream License/ reference set is in
+Ventoy-NOTICES.txt. Separate bundled components retain their own licenses,
+as listed in that upstream directory.
+
+The Ventoid APK ships these files from upstream.
+
+- boot.img and core.img from the official ventoy-1.1.19-linux.tar.gz release
+- ventoy.disk.img, starting from the official release VTOYEFI image, with
+  imdisk, memdisk, 7z, common_bootmgr.xz (Microsoft bootmgr.exe PE metadata
+  10.0.18362.329), and common_bcd.xz removed and the nonstandard WinPE WIMBOOT
+  fallback removed from grub.cfg by scripts/package-official-ventoy-disk-img.sh
+
+No verified redistribution basis for common_bootmgr.xz or common_bcd.xz was
+found, and this is not a legal determination. This local candidate does not
+modify any published version. Signed EFI files are unchanged.
+
+The official and F-Droid source paths both retain the standard Windows ISO boot
+path and normal boot chain, and both use scripts/fdroid/fat16_free.py to zero all
+unallocated FAT16 clusters. Removing FAT directory entries alone can leave bytes.
+Upstream config changes require review. No physical Windows, WinPE, or Secure
+Boot test has been performed. This candidate does not claim that every upstream
+binary was rebuilt or licence-cleared.
+
+Official archive SHA-256:
+7eaa775fc5ecaef75ee81b5f0e98c976560db8e1d4032190ea8d70144da1e4a9
+
+The F-Droid build uses separate source-rebuild scripts documented in
+ASSET_PROVENANCE.md. It uses DEBLOB_FDROID=1 by default for legacy imdisk, 7z,
+and memdisk, and always excludes common_bootmgr.xz and common_bcd.xz, including
+with DEBLOB_FDROID=0. It rebuilds the image and retains the four x86_64 boot
+components (EFI/BOOT/BOOTX64.EFI, EFI/BOOT/mmx64.efi, EFI/BOOT/fbx64.efi, and
+EFI/BOOT/grubx64_real.efi) from the checked-in image. That build compiles
+Ventoy-patched GRUB 2.04 against the checksum-verified GNU GRUB 2.04 source
+tarball at https://ftp.gnu.org/gnu/grub/grub-2.04.tar.xz.
+
+Rocky Linux shim references for retained x86_64 Secure Boot files
+------------------------------------------------------------------
+
+Offline QA compared Ventoid EFI/BOOT/BOOTX64.EFI and EFI/BOOT/mmx64.efi
+byte-for-byte with boot/efi/EFI/BOOT/BOOTX64.EFI and
+boot/efi/EFI/rocky/mmx64.efi in the Rocky 9.8 x86_64 binary RPM below,
+and both files matched. The retained signed files were not rebuilt
+locally from source.
+
+- Binary RPM (contains the built files)
+  https://dl.rockylinux.org/vault/rocky/9.8/BaseOS/x86_64/os/Packages/s/shim-x64-16.1-2.el9.x86_64.rpm
+  SHA-256 9c30b368dbfb8c73c4c38b61e6a9e11e51eb74094c9953d4dfecf8133e562b2b
+- Rocky packaging SRPM (pins shim-unsigned-x64 16.1-1.el9 in shim.rpmmacros)
+  https://dl.rockylinux.org/vault/rocky/9.8/BaseOS/source/tree/Packages/s/shim-16.1-2.el9.src.rpm
+  SHA-256 244f90932602740116cb28645264491a26fc2049afc0b584b6154827a9dc396e
+- Source input SRPM (contains code)
+  https://dl.rockylinux.org/vault/rocky/9.8/devel/source/tree/Packages/s/shim-unsigned-x64-16.1-1.el9.src.rpm
+  SHA-256 37ceec38ad2e3d80f7ea62c5329b8270ce9a14045c487e3910c292a2f18291ac
+
+The source input SRPM includes the shim-16.1 source tarball, spec, and
+distro inputs. shim-COPYRIGHT.txt is an unmodified copy of
+shim-16.1/COPYRIGHT from that tarball.
+
+These Rocky references cover BOOTX64.EFI and mmx64.efi only. They do not
+cover Ventoy EFI/BOOT/fbx64.efi or EFI/BOOT/grubx64_real.efi.
+
+BusyBox components in ventoy.disk.img
+-------------------------------------
+
+BusyBox is licensed under GPLv2. See https://busybox.net/license.html.
+
+The shipped ventoy.disk.img contains ventoy/ventoy_x86.cpio and a
+tool.cpio archive decompressed from ventoy/tool.cpio.xz inside
+ventoy_x86.cpio. Offline comparison after xz decompression found five
+files byte-identical to official BusyBox binaries.
+
+Source tarballs are listed below.
+- https://busybox.net/downloads/busybox-1.27.1.tar.bz2
+- https://busybox.net/downloads/busybox-1.28.1.tar.bz2
+- https://busybox.net/downloads/busybox-1.30.0.tar.bz2
+- https://busybox.net/downloads/busybox-1.31.0.tar.bz2
+- https://busybox.net/downloads/busybox-1.32.0.tar.bz2
+
+Configuration and build script links appear below.
+- https://busybox.net/downloads/binaries/1.27.1-i686/config
+- https://busybox.net/downloads/binaries/1.30.0-i686/config
+- https://busybox.net/downloads/binaries/1.28.1-defconfig-multiarch/build-cross.sh
+- https://busybox.net/downloads/binaries/1.31.0-defconfig-multiarch-musl/build-cross.sh
+
+Verified matches with full URLs and SHA-256 in ASSET_PROVENANCE.md appear below.
+- ventoy/busybox/ash in ventoy_x86.cpio matched https://busybox.net/downloads/binaries/1.27.1-i686/busybox_ASH
+- tool/ar in tool.cpio matched https://busybox.net/downloads/binaries/1.30.0-i686/busybox_AR
+- tool/inotifyd in tool.cpio matched https://busybox.net/downloads/binaries/1.30.0-i686/busybox_INOTIFYD
+- ventoy/busybox/busybox32.xz after xz decompression matched https://busybox.net/downloads/binaries/1.28.1-defconfig-multiarch/busybox-i686
+- ventoy/busybox/busybox64.xz after xz decompression matched https://busybox.net/downloads/binaries/1.31.0-defconfig-multiarch-musl/busybox-x86_64
+
+Only these five files are confirmed. The ARM64 and MIPS64 archives
+busyboxaa64.xz and busyboxm64e.xz show only BusyBox 1.32.0 in their banners,
+with no exact full build configurations or independent rebuild confirmed.
+Other binaries are not attributed here, and these matches do not establish
+complete source or license evidence for all bundled binaries. See
+ASSET_PROVENANCE.md for full hash evidence and source tarball digests.
+
+Ventoy EFI/BOOT/fbx64.efi source
+--------------------------------
+
+EFI/BOOT/fbx64.efi is a Ventoy-signed VtoyShim fallback and is distinct from
+the Rocky Linux shim files BOOTX64.EFI and mmx64.efi. Ventoy commit
+ddea24e438671d4ce84e2223ae050ad9f5e0766c builds it using EDK2/buildedk.sh,
+EDK2/build_shim.sh and
+EDK2/edk2_mod/edk2-edk2-stable201911/MdeModulePkg/Application/VtoyShim.
+Upstream EDK2 base source:
+https://codeload.github.com/tianocore/edk2/zip/refs/tags/edk2-stable201911
+commit bd85bf54c268204c7a698a96f3ccd96cd77952cd
+SHA-256 c6f691aa91afbaab811a369fe729f61d8e5b58bb5ad79a45446c9ee849c1a60b
+
+Separate offline QA built an unsigned VtoyShim x64 fallback with Python 3.8.20
+and GCC 13.3.0 on Ubuntu 24.04 using BaseTools make EXTRA_OPTFLAGS="-Wno-error -fcommon"
+and bash build_shim.sh. Against the signed 76208-byte fbx64.efi, .sbat and
+.reloc bytes matched while .text and .data differed. It was not installed or
+packaged and was not a Secure Boot test. See ASSET_PROVENANCE.md for original
+hash pins and details.
+
+Limitations
+-----------
+
+Hash checks confirm that files match pinned hashes. They cannot by themselves
+establish that the corresponding sources match retained upstream binaries,
+including signed files. Not everything in the bundled payload is built locally
+by Ventoid.

@@ -1,6 +1,8 @@
 package com.ventoid.app.install
 
+import android.content.Context
 import android.content.res.AssetManager
+import com.ventoid.app.InstallerSource
 import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
@@ -56,6 +58,9 @@ data class InstallerAssets(
         }
 
         @Throws(IOException::class)
+        internal fun load(context: Context): InstallerAssets = InstallerSource.load(context)
+
+        @Throws(IOException::class)
         fun load(assetManager: AssetManager): InstallerAssets {
             val missing = requiredDigests.keys.filterNot { path ->
                 runCatching { assetManager.open(path).use { } }.isSuccess
@@ -107,9 +112,14 @@ data class InstallerAssets(
             var carry = 0
 
             while (true) {
-                val read = input.read(window, carry, chunkSize)
+                var read = input.read(window, carry, chunkSize)
                 if (read < 0) break
-                if (read == 0) continue
+                if (read == 0) {
+                    val single = input.read()
+                    if (single < 0) break
+                    window[carry] = single.toByte()
+                    read = 1
+                }
 
                 digest.update(window, carry, read)
                 val windowLength = carry + read
@@ -176,11 +186,14 @@ data class InstallerAssets(
             }
         }
 
-        internal fun sha256(bytes: ByteArray): String {
-            return formatDigest(MessageDigest.getInstance("SHA-256").digest(bytes))
+        internal fun sha256(bytes: ByteArray, length: Int = bytes.size): String {
+            require(length in 0..bytes.size) { "length out of bounds: $length" }
+            val digest = MessageDigest.getInstance("SHA-256")
+            digest.update(bytes, 0, length)
+            return formatDigest(digest.digest())
         }
 
-        private fun formatDigest(digest: ByteArray): String {
+        internal fun formatDigest(digest: ByteArray): String {
             return digest.joinToString(separator = "") { byte ->
                 "%02x".format(Locale.US, byte)
             }.uppercase(Locale.US)

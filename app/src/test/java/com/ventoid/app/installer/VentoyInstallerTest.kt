@@ -495,6 +495,18 @@ class VentoyInstallerTest {
     }
 
     @Test
+    fun `MBR uses the final addressable sector on a drive of exactly 2 TiB`() {
+        val diskSectors = 1L shl 32
+        val installer = VentoyInstaller(SparseBlockDeviceDriver(diskSectors, VentoyConstants.SECTOR_SIZE))
+        val layout = installer.calculateLayout(diskSectors, useGpt = false)
+        val mbr = installer.buildMbr(layout, ByteArray(512))
+        val table = ByteBuffer.wrap(mbr).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        val efiStart = table.getInt(462 + 8).toLong() and 0xFFFF_FFFFL
+        val efiLength = table.getInt(462 + 12).toLong() and 0xFFFF_FFFFL
+        assertEquals(0xFFFF_FFFFL, efiStart + efiLength - 1)
+    }
+
+    @Test
     fun `install on a drive over 2TB places GPT and EFI partition past the 32-bit boundary`() {
         // Just over 2TB at 512 bytes per sector: the EFI partition cannot be
         // addressed with 32-bit LBAs and the exFAT FAT is tens of MiB.

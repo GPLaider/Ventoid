@@ -1,9 +1,12 @@
 package com.ventoid.app.install
 
 import android.content.Context
+import com.ventoid.app.BuildConfig
+import com.ventoid.app.installer.UpdateTarget
 import com.ventoid.app.installer.VentoyInstaller
 import com.ventoid.app.installer.VentoyUpdateResult
 import com.ventoid.app.installer.VentoyUpdater
+import com.ventoid.app.operation.checkedCapacityBytes
 import com.ventoid.app.usb.UsbDeviceItem
 import com.ventoid.app.usb.UsbMassStorageHelper
 import com.ventoid.app.usb.ConnectedBlockDevice
@@ -20,10 +23,11 @@ class VentoyInstallCoordinator(
         isConnected: () -> Boolean = { true },
         onProgress: (InstallProgress) -> Unit,
     ) {
+        check(!BuildConfig.UPDATE_ONLY) { "Fresh installation is disabled in this build" }
         onProgress(InstallProgress.Log(InstallMessage.Starting))
 
         try {
-            val assets = InstallerAssets.load(context.assets)
+            val assets = InstallerAssets.load(context)
             if (assets.secureBootSupport.supported) {
                 onProgress(InstallProgress.Log(InstallMessage.SecureBootVerified))
             } else {
@@ -31,9 +35,10 @@ class VentoyInstallCoordinator(
             }
             UsbMassStorageHelper.openBlockDevice(context, device).use { session ->
                 val blockDevice = ConnectedBlockDevice(session.blockDevice, isConnected)
-                if (expectedCapacity != null &&
-                    blockDevice.blocks * blockDevice.blockSize.toLong() != expectedCapacity
-                ) throw IOException("Drive capacity changed after confirmation")
+                val capacity = checkedCapacityBytes(blockDevice.blocks, blockDevice.blockSize)
+                if (expectedCapacity != null && expectedCapacity != capacity) {
+                    throw IOException("Drive capacity changed after confirmation")
+                }
                 VentoyInstaller(blockDevice).install(
                     bootImg = assets.bootImg,
                     coreImg = assets.coreImg,
@@ -72,20 +77,25 @@ class VentoyInstallCoordinator(
      */
     suspend fun update(
         device: UsbDeviceItem,
+        confirmedTarget: UpdateTarget? = null,
         isConnected: () -> Boolean = { true },
         onProgress: (InstallProgress) -> Unit,
     ): VentoyUpdateResult {
+        check(!BuildConfig.UPDATE_ONLY || confirmedTarget != null) { "Update confirmation is required" }
         onProgress(InstallProgress.Log(InstallMessage.UpdateStarting))
 
         try {
-            val assets = InstallerAssets.load(context.assets)
+            val assets = InstallerAssets.load(context)
             if (assets.secureBootSupport.supported) {
                 onProgress(InstallProgress.Log(InstallMessage.SecureBootVerified))
             } else {
                 onProgress(InstallProgress.Log(InstallMessage.SecureBootUnavailable))
             }
             val result = UsbMassStorageHelper.openBlockDevice(context, device).use { session ->
-                val updateResult = VentoyUpdater(ConnectedBlockDevice(session.blockDevice, isConnected)).update(
+                checkedCapacityBytes(session.blockDevice.blocks, session.blockDevice.blockSize)
+                val updateResult = VentoyUpdater(
+                    ConnectedBlockDevice(session.blockDevice, isConnected), confirmedTarget,
+                ).update(
                     bootImg = assets.bootImg,
                     coreImg = assets.coreImg,
                     ventoyDiskImg = assets.ventoyDiskImg,

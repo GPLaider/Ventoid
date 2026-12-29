@@ -61,7 +61,8 @@ if ! command -v python >/dev/null 2>&1; then
     ln -sf "$(command -v python3)" "$BIN_SHIM/python"
     export PATH="$BIN_SHIM:$PATH"
 fi
-export PYTHON="$(command -v python3)"
+PYTHON="$(command -v python3)"
+export PYTHON
 
 # 1. Build vtchmod binaries from source and populate IMG/cpio_* trees.
 (
@@ -97,6 +98,7 @@ mkdir -p \
     "$GRUB_STAGE/GRUB2/SRC" \
     "$GRUB_STAGE/GRUB2/NBP" \
     "$GRUB_STAGE/GRUB2/PXE" \
+    "$GRUB_STAGE/INSTALL/grub/i386-pc" \
     "$GRUB_STAGE/INSTALL/grub" \
     "$GRUB_STAGE/INSTALL/EFI/BOOT"
 
@@ -109,6 +111,18 @@ GRUB_PREFIX="$GRUB_STAGE/GRUB2/INSTALL"
 
 (
     cd "$GRUB_SRC"
+    python3 - "$GRUB_SRC/configure.ac" <<'PATCH_AC'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+old = b'if ( test x"$platform" != xemu && x"$platform" != mips64el-efi ) ; then'
+new = b'if test x"$platform" != xemu && test x"$target_cpu-$platform" != xmips64el-efi ; then'
+data = path.read_bytes()
+if data.count(old) != 1:
+    raise SystemExit("expected one GRUB configure platform guard")
+path.write_bytes(data.replace(old, new, 1))
+PATCH_AC
     ./autogen.sh
 )
 
@@ -122,7 +136,7 @@ build_grub_target() {
         fi
         ./configure --disable-werror --prefix="$GRUB_PREFIX/" "$@"
         make -j"$JOBS"
-        sh install.sh $install_arg
+        sh -e install.sh "$install_arg"
     )
 }
 

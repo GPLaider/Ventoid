@@ -5,8 +5,10 @@ import android.app.LocaleManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Rect
 import android.os.Build
 import android.os.LocaleList
+import android.os.SystemClock
 import android.text.format.Formatter
 import android.view.View
 import android.widget.Button
@@ -28,6 +30,9 @@ import com.ventoid.app.inspect.DataPartitionInfo
 import com.ventoid.app.inspect.DriveNote
 import com.ventoid.app.inspect.DriveReport
 import com.ventoid.app.inspect.PartitionStyle
+import com.ventoid.app.install.PartitionScheme
+import com.ventoid.app.operation.LastPreparedRecord
+import com.ventoid.app.operation.LastPreparedStore
 import com.ventoid.app.operation.StatusText
 import com.ventoid.app.operation.UsbAction
 import com.ventoid.app.operation.UsbOperationStore
@@ -175,8 +180,8 @@ class UsbWorkflowTest {
                 assertEquals(1, dialog.findViewById<ListView>(R.id.image_list).count)
                 sizeText = Formatter.formatShortFileSize(activity, nestedImage.sizeBytes)
             }
-            assertNotNull(waitForText(nestedImage.path))
-            assertNotNull(waitForText(sizeText))
+            waitForText(nestedImage.path)
+            waitForText(sizeText)
             scenario.onActivity {
                 dialog.findViewById<EditText>(R.id.image_search).setText("missing.iso")
                 assertEquals(View.VISIBLE, dialog.findViewById<TextView>(R.id.image_no_results).visibility)
@@ -215,9 +220,9 @@ class UsbWorkflowTest {
                 VentoidFileLogger.log("diagnostic-share-test")
                 activity.findViewById<Button>(R.id.button_diagnostics).performClick()
             }
-            assertTrue(waitForText(diagnosticVersionLine) != null)
-            val share = waitForText("Share report") ?: error("No share action in preview")
-            share.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            waitForText(diagnosticVersionLine)
+            val share = waitForVisibleAction("Share report")
+            assertTrue(share.performAction(AccessibilityNodeInfo.ACTION_CLICK))
             instrumentation.waitForIdleSync()
             val context = instrumentation.targetContext
             val report = File(context.cacheDir, "diagnostics/ventoid-diagnostics.txt")
@@ -251,8 +256,8 @@ class UsbWorkflowTest {
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 scenario.onActivity { activity -> activity.findViewById<Button>(R.id.button_diagnostics).performClick() }
-                val save = waitForText("Save report") ?: error("No save action in preview")
-                save.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                val save = waitForVisibleAction("Save report")
+                assertTrue(save.performAction(AccessibilityNodeInfo.ACTION_CLICK))
                 val deadline = System.currentTimeMillis() + 5000
                 while ((!destination.isFile || destination.length() == 0L) && System.currentTimeMillis() < deadline) {
                     instrumentation.waitForIdleSync()
@@ -339,8 +344,8 @@ class UsbWorkflowTest {
                 activity.findViewById<Button>(R.id.button_help).performClick()
             }
             instrumentation.waitForIdleSync()
-            assertNotNull(waitForText(heading))
-            assertNotNull(waitForText(versionLabel))
+            waitForText(heading)
+            waitForText(versionLabel)
         }
     }
 
@@ -474,14 +479,146 @@ class UsbWorkflowTest {
         }
     }
 
-    private fun waitForText(text: String): AccessibilityNodeInfo? {
-        val deadline = System.currentTimeMillis() + 5000
+    @Test
+    fun over2TiBConfirmationAutoSwitchesMbrToGptAndSurvivesRecreation() {
+        val prefs = instrumentation.targetContext.getSharedPreferences("MainActivity", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("partition_scheme_gpt", false).commit()
+        val id = UsbOperationStore.reserve(UsbRequest(UsbAction.PREPARE, target, PartitionScheme.MBR))!!
+        UsbOperationStore.authorize(id)
+        UsbOperationStore.claim(id)
+        UsbOperationStore.awaitConfirmation(id, 3L * 1024 * 1024 * 1024 * 1024)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.recreate()
+            scenario.onActivity { activity ->
+                val field = MainActivity::class.java.getDeclaredField("confirmationDialog").apply { isAccessible = true }
+                val dialog = field.get(activity) as AlertDialog
+                assertTrue(dialog.isShowing)
+                val message = dialog.findViewById<TextView>(android.R.id.message).text.toString()
+                assertTrue(message.contains(activity.getString(R.string.partition_scheme_gpt_short)))
+                assertTrue(message.contains(activity.getString(R.string.install_confirm_gpt_autoswitched)))
+                // Automatic GPT applies only to the confirmed request.
+                assertEquals(0, activity.findViewById<Spinner>(R.id.spinner_partition_scheme).selectedItemPosition)
+                assertEquals(PartitionScheme.GPT, UsbOperationStore.state.value.request?.scheme)
+                assertTrue(UsbOperationStore.state.value.autoSwitchedToGpt)
+                dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+            }
+            instrumentation.waitForIdleSync()
+            assertFalse(prefs.getBoolean("partition_scheme_gpt", true))
+            scenario.onActivity {
+                assertFalse(UsbOperationStore.state.value.busy)
+                assertNull(UsbOperationStore.claim(id))
+            }
+        }
+    }
+
+    @Test
+    fun completedInstallShowsPostInstallRemountGuideAndOpenFilesButton() {
+        val id = UsbOperationStore.reserve(UsbRequest(UsbAction.PREPARE, target, PartitionScheme.MBR))!!
+        UsbOperationStore.authorize(id)
+        UsbOperationStore.claim(id)
+        UsbOperationStore.awaitConfirmation(id, 32L * 1024 * 1024 * 1024)
+        assertTrue(UsbOperationStore.confirm(id))
+        UsbOperationStore.claim(id)
+        UsbOperationStore.finish(id, StatusText(R.string.install_success_confirmed, listOf("1.1.19")))
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.panel_post_install).visibility)
+                assertEquals(View.VISIBLE, activity.findViewById<Button>(R.id.button_open_files).visibility)
+                val guide = activity.findViewById<TextView>(R.id.text_post_install_guide).text.toString()
+                assertTrue(guide.isNotBlank())
+                assertTrue(guide.contains("exFAT"))
+            }
+        }
+    }
+
+    @Test
+    fun helpDialogSwitchesBetweenMokAndBootCompatibilityGuides() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                assertTrue(activity.findViewById<Button>(R.id.button_help).performClick())
+            }
+            val mokTab = waitForText("Secure Boot / MOK")
+            assertTrue(mokTab.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            instrumentation.waitForIdleSync()
+            waitForText("ENROLL_THIS_KEY_IN_MOKMANAGER.cer")
+            waitForText("VTOY_SECURE_BOOT_POLICY")
+            val bootTab = waitForText("Boot compatibility")
+            assertTrue(bootTab.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            instrumentation.waitForIdleSync()
+            waitForText("Ctrl+R")
+            waitForText("F5")
+            waitForText("Share guide")
+        }
+    }
+
+    @Test
+    fun diagnosticsReportIncludesCompatibilityTemplateAndLastPreparedRecord() {
+        val context = instrumentation.targetContext
+        LastPreparedStore.save(
+            context,
+            LastPreparedRecord(
+                ventoyVersion = "9.9.9-test",
+                scheme = PartitionScheme.GPT,
+                action = UsbAction.INSTALL,
+                timestampMillis = 1_700_000_000_000L,
+            ),
+        )
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { activity ->
+                    val lastPrepared = activity.findViewById<TextView>(R.id.text_last_prepared)
+                    assertEquals(View.VISIBLE, lastPrepared.visibility)
+                    assertTrue(lastPrepared.text.toString().contains("9.9.9-test"))
+                    activity.findViewById<Button>(R.id.button_diagnostics).performClick()
+                }
+                waitForText(diagnosticVersionLine)
+                waitForText("Compatibility report template")
+            }
+        } finally {
+            LastPreparedStore.clear(context)
+        }
+    }
+
+    @Test
+    fun longKoreanReportKeepsBothExportActionsOnScreen() {
+        if (Build.VERSION.SDK_INT < 33) return
+        instrumentation.targetContext.getSystemService(LocaleManager::class.java).applicationLocales =
+            LocaleList.forLanguageTags("ko")
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                VentoidFileLogger.log("diagnostic-preview-test\n".repeat(80))
+                assertTrue(activity.findViewById<Button>(R.id.button_diagnostics).performClick())
+            }
+            assertTrue(waitForText("저장하거나 공유하기 전에").isVisibleToUser)
+            waitForVisibleAction("보고서 저장")
+            waitForVisibleAction("보고서 공유")
+        }
+    }
+
+    private fun waitForVisibleAction(text: String): AccessibilityNodeInfo {
+        val action = waitForText(text)
+        val bounds = Rect().also(action::getBoundsInScreen)
+        val window = Rect()
+        instrumentation.uiAutomation.rootInActiveWindow?.getBoundsInScreen(window)
+        assertTrue(
+            "Action '$text' is outside the dialog. Button $bounds, window $window",
+            action.isVisibleToUser && action.isEnabled && action.isClickable &&
+                !bounds.isEmpty && window.contains(bounds.centerX(), bounds.centerY()),
+        )
+        return action
+    }
+
+    private fun waitForText(text: String): AccessibilityNodeInfo {
+        val deadline = SystemClock.elapsedRealtime() + 5000
+        val automation = instrumentation.uiAutomation
         do {
             instrumentation.waitForIdleSync()
-            val matches = instrumentation.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(text)
-            matches?.firstOrNull()?.let { return it }
+            val root = automation.rootInActiveWindow
+            root?.findAccessibilityNodeInfosByText(text)?.firstOrNull()?.let { return it }
+            if (SystemClock.elapsedRealtime() >= deadline) {
+                throw AssertionError("Missing '$text' in active window ${root?.packageName}/${root?.className}")
+            }
             Thread.sleep(25)
-        } while (System.currentTimeMillis() < deadline)
-        return null
+        } while (true)
     }
 }

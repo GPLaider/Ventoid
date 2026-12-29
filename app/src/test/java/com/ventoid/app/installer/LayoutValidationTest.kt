@@ -1,11 +1,11 @@
 package com.ventoid.app.installer
 
 import com.ventoid.app.MemoryBlockDeviceDriver
+import com.ventoid.app.TestBootAssets
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import java.io.File
 import java.io.IOException
 import kotlin.math.abs
 
@@ -56,9 +56,9 @@ class LayoutValidationTest {
         val driver = MemoryBlockDeviceDriver(DISK_BYTES_64MB, VentoyConstants.SECTOR_SIZE)
         assertThrows<IOException> {
             VentoyInstaller(driver).install(
-                bootImg = readAsset("boot/boot.img"),
-                coreImg = readAsset("boot/core.img"),
-                ventoyDiskImg = readAsset("ventoy/ventoy.disk.img"),
+                bootImg = TestBootAssets.read("boot/boot.img"),
+                coreImg = TestBootAssets.read("boot/core.img"),
+                ventoyDiskImg = TestBootAssets.read("ventoy/ventoy.disk.img"),
                 useGpt = false,
                 reserveSectors = 40L * 1024 * 1024,
             )
@@ -77,16 +77,6 @@ class LayoutValidationTest {
             VentoyInstaller(driver).calculateLayout(DISK_SECTORS_64MB, false, 2048L),
             VentoyInstaller.computeLayout(DISK_SECTORS_64MB, false, 2048L),
         )
-    }
-
-    private fun readAsset(relativePath: String): ByteArray {
-        val asset = listOf(
-            File("src/main/assets", relativePath),
-            File("app/src/main/assets", relativePath),
-            File("../app/src/main/assets", relativePath),
-        ).firstOrNull(File::isFile)
-            ?: error("Could not locate bundled asset $relativePath")
-        return asset.readBytes()
     }
 
     private companion object {

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hero_subtitle">Android USB 寫入工具</string>
+    <string name="inspect_line_bundled">支援的版本：%1$s</string>
+    <string name="inspect_note_up_to_date">已安裝的 Ventoy 與支援的版本相同。</string>
+    <string name="inspect_note_newer_than_bundled">已安裝的 Ventoy 比支援的版本更新。此磁碟機已禁止降級。</string>
+    <string name="update_status_detected">已安裝：%1$s · 支援的版本：%2$s</string>
+    <string name="update_already_current">已安裝的 Ventoy 與支援的版本相同，已就地修復。</string>
+    <string name="bundled_efi_label">Ventoy EFI</string>
+    <string name="secure_boot_checking">正在檢查本機 Ventoy EFI 標記…</string>
+    <string name="secure_boot_verified">已找到 Ventoy EFI 標記。此處未驗證實體裝置上的 Secure Boot。</string>
+    <string name="secure_boot_log">Ventoy EFI 標記掃描找到了預期的檔名。</string>
+    <string name="secure_boot_limited_log">Ventoy EFI 映像檔缺少一個或多個預期的檔名。</string>
+    <string name="help_body">1. 匯入 Ventoy 套件\nVentoid 不提供 Ventoy 檔案。請從官方 Ventoy 1.1.19 發行頁面（https://github.com/ventoy/Ventoy/releases/tag/v1.1.19）取得 Windows ZIP 或 Linux .tar.gz 檔案，然後在 Ventoid 中點按「匯入 Ventoy 套件」並選取該檔案。Ventoid 會在此裝置上驗證並保存，用於準備 USB 與更新。之後可以重新匯入或移除。非標準的 WinPE WIMBOOT 備援方式無法使用。\n\n2. 準備 USB 磁碟機\n透過 OTG 連接 USB 磁碟機。「準備 USB」會清除磁碟機；「更新」或「修復」則會保留現有的資料分割區。在最後檢查完成前，請保持磁碟機連接。\n\n3. 複製 ISO 檔案\n準備完成後，必要時請重新連接磁碟機。使用「檔案」應用程式或其他檔案管理員，將 ISO 複製到容量較大的 exFAT 分割區，而不是 VTOYEFI。Ventoid 不會下載 ISO。\n\n4. 啟動電腦\n開啟電腦的開機選單並選擇 USB 磁碟機，再於 Ventoy 選單中選擇 ISO。MBR 支援傳統 BIOS 與 UEFI；GPT 同樣有 BIOS 開機路徑，但韌體的支援程度不一。\n\n5. Secure Boot 與 MOK 註冊\n部分啟用 Secure Boot 的電腦在首次開機時會顯示驗證錯誤或 MokManager。對於 Ventoy 1.1.19 開機鏈，請選擇 Enroll key from disk，開啟 VTOYEFI 分割區，並選取 ENROLL_THIS_KEY_IN_MOKMANAGER.cer。檢查並確認憑證後重新開機。選單文字可能不同。請只註冊你信任的金鑰。\n\n6. 發生問題時\n請嘗試其他 OTG 轉接器或有外接電源的集線器。中斷連線後請重新分析磁碟機。開啟「診斷」即可檢查並分享最近的記錄。成功完成準備，並不保證所有 ISO 與韌體都能開機。</string>
+    <string name="app_name">Ventoid Local</string>
+    <string name="hero_title">Ventoid Local</string>
+    <string name="help_trust_section">信任與驗證\nVentoid %1$s (%2$d) · 離線、免 Root、沒有 INTERNET 權限、無廣告與分析 · GPL-3.0-only，F-Droid 版本由原始碼建置。\n已匯入的 Ventoy 1.1.19 ventoy.disk.img SHA-256：%3$s</string>
+    <string name="package_title">Ventoy 套件</string>
+    <string name="package_explanation">Ventoid 不提供 Ventoy 檔案。請匯入一次官方 Ventoy 1.1.19 的 Windows ZIP 或 Linux .tar.gz 檔案。Ventoid 會在此裝置上驗證，並用於準備 USB 與更新。非標準的 WinPE WIMBOOT 備援方式無法使用。</string>
+    <string name="package_status_checking">正在檢查本機 Ventoy 套件…</string>
+    <string name="package_status_missing">尚未匯入 Ventoy 1.1.19。請匯入後再準備或更新 USB 磁碟機。</string>
+    <string name="package_status_ready">Ventoy 1.1.19 套件已匯入並通過驗證。</string>
+    <string name="package_status_importing">正在匯入並驗證 Ventoy 套件…</string>
+    <string name="package_status_clearing">正在移除已匯入的 Ventoy 套件…</string>
+    <string name="package_import_button">匯入 Ventoy 套件</string>
+    <string name="package_import_again_button">重新匯入</string>
+    <string name="package_remove_button">移除已匯入的套件</string>
+    <string name="package_remove_confirm_title">要移除已匯入的 Ventoy 套件嗎？</string>
+    <string name="package_remove_confirm_message">再次匯入 Ventoy 1.1.19 之前，將無法準備或更新 USB 磁碟機。不會變更 USB 磁碟機。</string>
+    <string name="package_remove_confirm_action">移除</string>
+    <string name="package_import_success">Ventoy 套件已匯入並通過驗證。</string>
+    <string name="package_clear_success">已移除匯入的 Ventoy 套件。</string>
+    <string name="package_import_failed">無法匯入 Ventoy 套件。請選取官方 Ventoy 1.1.19 的 Windows ZIP 或 Linux .tar.gz 檔案。先前驗證過的套件已保留。</string>
+    <string name="package_clear_failed">無法移除已匯入的 Ventoy 套件。不會變更 USB 磁碟機。請重試。</string>
+    <string name="package_picker_unavailable">沒有可用於選取 Ventoy 套件的檔案選擇器。</string>
+    <string name="package_source_button">開啟官方 Ventoy 1.1.19 頁面</string>
+    <string name="package_source_unavailable">沒有可用於開啟 Ventoy 發行頁面的瀏覽器。</string>
+    <string name="package_operation_busy">請等待 Ventoy 套件操作完成。</string>
+</resources>

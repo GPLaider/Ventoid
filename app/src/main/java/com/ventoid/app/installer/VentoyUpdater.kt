@@ -25,6 +25,7 @@ data class VentoyUpdateResult(
  */
 class VentoyUpdater(
     private val blockDevice: BlockDeviceDriver,
+    private val confirmedTarget: UpdateTarget? = null,
 ) {
     private val blockSize: Int get() = blockDevice.blockSize
 
@@ -53,6 +54,12 @@ class VentoyUpdater(
         val layout = report.ventoyLayout
         if (!report.ventoyDetected || layout == null) {
             throw IOException("No Ventoy installation detected. Prepare the drive instead.")
+        }
+        if (!UpdateTarget.safeWriteRegions(report)) {
+            throw IOException("Unsafe Ventoy partition layout. Check the data and VTOYEFI boundaries.")
+        }
+        if (confirmedTarget != null && UpdateTarget.from(report) != confirmedTarget) {
+            throw IOException("Drive layout, capacity or version changed after confirmation")
         }
         val installedVersion = report.ventoyVersion
         val bundledVersion = report.bundledVersion

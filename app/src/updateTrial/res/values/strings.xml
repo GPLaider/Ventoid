@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ventoid Update Test</string>
+    <string name="hero_subtitle">Android USB writer</string>
+    <string name="install_warning">Update-only test build: back up important data first, analyze the drive, then update only an existing Ventoy drive. Fresh installation is not available in this build.</string>
+    <string name="hero_title">Ventoid Update Test</string>
+    <string name="help_body">Update-only test build: back up important data first, analyze the drive, then update only an existing Ventoy drive. Fresh installation is not available in this build.\n\n2. Copy your ISO files\nAfter preparation, reconnect the drive if needed. Use Android Files or another file manager to copy ISOs to the large exFAT partition, not VTOYEFI. Ventoid does not download ISOs.\n\n3. Boot your computer\nOpen its boot menu and select the USB drive. Choose an ISO in the Ventoy menu. MBR supports legacy BIOS and UEFI; GPT also has a BIOS boot path, but firmware support varies.\n\n4. Secure Boot and MOK enrollment\nSome Secure Boot computers show a verification error or MokManager on first boot. For the bundled Ventoy chain, select Enroll key from disk, open the VTOYEFI partition, and select ENROLL_THIS_KEY_IN_MOKMANAGER.cer. Review and confirm the certificate, then reboot. Menu wording varies. Only enroll a key you trust.\n\n5. If something fails\nTry another OTG adapter or a powered hub. Inspect the drive after a disconnect. Open Diagnostics to review and share the recent log. Successful preparation does not guarantee every ISO or firmware will boot.</string>
+</resources>
