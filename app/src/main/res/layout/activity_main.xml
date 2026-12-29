@@ -465,6 +465,16 @@
                     android:layout_marginTop="@dimen/ventoid_space_compact"
                     android:text="@string/copy_source_none" />
 
+                <TextView
+                    android:id="@+id/text_copy_boot_warning"
+                    style="@style/VentoidText.Supporting"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/ventoid_space_small"
+                    android:accessibilityLiveRegion="polite"
+                    android:textColor="@color/ventoid_warning"
+                    android:visibility="gone" />
+
                 <Button
                     android:id="@+id/button_pick_destination"
                     style="@style/VentoidButton.Secondary"

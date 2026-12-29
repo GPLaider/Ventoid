@@ -154,6 +154,8 @@
     <string name="copy_tab_desc">Copy an ISO or other bootable image to the Ventoy data partition using the Android document picker. Nothing is downloaded, and selected locations stay in memory only.</string>
     <string name="copy_pick_iso">Choose ISO file</string>
     <string name="copy_source_none">No source file selected.</string>
+    <string name="copy_source_checking">Checking the selected file…</string>
+    <string name="copy_memtest_920_bios_warning">Memtest86+ 9.20 (64-bit) failed to start in Ventoy 1.1.19 normal mode under QEMU Legacy BIOS. It ran under UEFI. For BIOS, extract Linux ISO w/ GRUB (64 bits) from memtest.org and boot grub-memtest.iso in normal mode.</string>
     <string name="copy_pick_destination">Choose destination folder</string>
     <string name="copy_destination_none">No destination folder selected.</string>
     <string name="copy_verify_readback_label">Verify copy by reading it back</string>

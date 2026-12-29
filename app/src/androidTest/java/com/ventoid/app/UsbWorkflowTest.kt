@@ -18,8 +18,10 @@ import android.widget.TextView
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import com.ventoid.app.copy.IsoCopyResult
 import com.ventoid.app.install.InstallStage
 import com.ventoid.app.inspect.BootableImage
 import com.ventoid.app.inspect.DataPartitionInfo
@@ -34,6 +36,7 @@ import com.ventoid.app.operation.UsbRequest
 import com.ventoid.app.operation.UsbTarget
 import com.ventoid.app.util.VentoidFileLogger
 import java.io.File
+import java.io.RandomAccessFile
 import org.junit.After
 import org.junit.Before
 import org.junit.Assert.*
@@ -386,6 +389,88 @@ class UsbWorkflowTest {
                 activity.findViewById<Button>(R.id.button_cancel_copy).performClick()
             }
             assertTrue(UsbOperationStore.state.value.cancelRequested)
+        }
+    }
+
+    private val memtestSha256 = "7AE9DA32C9BF42BC9EB6FE53C5137E3619D9E2618D42A11F601EA4AF25C7E555"
+
+    private fun finishCopy(bytes: Long, hash: String) {
+        val id = UsbOperationStore.reserve(UsbRequest(UsbAction.COPY_ISO, target))!!
+        assertTrue(UsbOperationStore.authorize(id))
+        assertNotNull(UsbOperationStore.claim(id))
+        UsbOperationStore.finish(
+            id,
+            StatusText(R.string.copy_success_verified, listOf("renamed.iso")),
+            copyResult = IsoCopyResult("renamed.iso", bytes, hash, true, null),
+        )
+    }
+
+    @Test
+    fun copyResultRestoresBiosAdviceOnlyForTheAffectedImage() {
+        finishCopy(6_256_640L, memtestSha256)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.recreate()
+            instrumentation.waitForIdleSync()
+            scenario.onActivity { activity ->
+                activity.findViewById<TextView>(R.id.tab_copy).performClick()
+                val warning = activity.findViewById<TextView>(R.id.text_copy_boot_warning)
+                assertEquals(View.VISIBLE, warning.visibility)
+                assertEquals(activity.getString(R.string.copy_memtest_920_bios_warning), warning.text.toString())
+                assertTrue(warning.text.contains("grub-memtest.iso"))
+                assertTrue(activity.findViewById<TextView>(R.id.text_copy_status).text.contains(memtestSha256))
+                assertFalse(UsbOperationStore.state.value.failed)
+            }
+
+            finishCopy(20_295_680L, "8A8E257B37CF5983C913006A268EDE5B0ED144FE356E7BF807398C7B2BEA8390")
+            instrumentation.waitForIdleSync()
+            scenario.onActivity { activity ->
+                assertEquals(View.GONE, activity.findViewById<View>(R.id.text_copy_boot_warning).visibility)
+            }
+        }
+    }
+
+    @Test
+    fun pickingAnotherFileOfTheSameSizeClearsThePreviousWarningEvenAfterResume() {
+        val context = instrumentation.targetContext
+        val directory = File(context.cacheDir, "diagnostics").apply { mkdirs() }
+        val file = File.createTempFile("memtest", ".iso", directory)
+        RandomAccessFile(file, "rw").use { it.setLength(6_256_640L) }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.diagnostics", file)
+        val monitor = instrumentation.addMonitor(
+            IntentFilter(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                addDataType("*/*")
+            },
+            android.app.Instrumentation.ActivityResult(android.app.Activity.RESULT_OK, Intent().setData(uri)), true,
+        )
+        try {
+            finishCopy(file.length(), memtestSha256)
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { activity ->
+                    activity.findViewById<TextView>(R.id.tab_copy).performClick()
+                    assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.text_copy_boot_warning).visibility)
+                    activity.findViewById<Button>(R.id.button_pick_iso).performClick()
+                }
+                val deadline = System.currentTimeMillis() + 5000
+                var selected = false
+                while (!selected && System.currentTimeMillis() < deadline) {
+                    instrumentation.waitForIdleSync()
+                    scenario.onActivity { activity ->
+                        val label = activity.findViewById<TextView>(R.id.text_copy_source).text
+                        selected = label.contains(file.name) && label.contains(Formatter.formatFileSize(activity, file.length()))
+                    }
+                    if (!selected) Thread.sleep(25)
+                }
+                assertTrue("The document picker did not load the selected file", selected)
+                scenario.moveToState(Lifecycle.State.CREATED).moveToState(Lifecycle.State.RESUMED)
+                instrumentation.waitForIdleSync()
+                scenario.onActivity { activity ->
+                    assertEquals(View.GONE, activity.findViewById<View>(R.id.text_copy_boot_warning).visibility)
+                }
+            }
+        } finally {
+            instrumentation.removeMonitor(monitor)
+            file.delete()
         }
     }
 

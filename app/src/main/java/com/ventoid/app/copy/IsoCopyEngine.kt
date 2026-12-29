@@ -173,7 +173,7 @@ object IsoCopyEngine {
     private fun disclosedPartialName(target: IsoCopyTarget): String =
         if (target.tempFileNameConfirmed) target.tempFileName else ""
 
-    private fun formatDigest(digest: ByteArray): String =
+    internal fun formatDigest(digest: ByteArray): String =
         digest.joinToString(separator = "") { byte -> "%02x".format(Locale.US, byte) }
             .uppercase(Locale.US)
 }

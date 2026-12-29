@@ -14,6 +14,7 @@ import android.hardware.usb.UsbManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.text.format.Formatter
 import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
@@ -33,6 +34,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updatePadding
 import androidx.core.widget.doAfterTextChanged
+import com.ventoid.app.copy.IsoBootWarning
 import com.ventoid.app.copy.IsoCopyBlockReason
 import com.ventoid.app.copy.IsoCopyJob
 import com.ventoid.app.copy.IsoCopyOptions
@@ -102,6 +104,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var buttonPickIso: Button
     private lateinit var buttonPickDestination: Button
     private lateinit var textCopySource: TextView
+    private lateinit var textCopyBootWarning: TextView
     private lateinit var textCopyDestination: TextView
     private lateinit var checkboxVerifyReadback: CheckBox
     private lateinit var editExpectedSha256: EditText
@@ -127,6 +130,7 @@ class MainActivity : AppCompatActivity() {
     private var selectedIsoDestination: IsoDestination? = null
     private var isoSourcePickGeneration = 0L
     private var isoDestinationPickGeneration = 0L
+    private var lastCopyResultId = 0L
     private var pendingDiagnostic: String? = null
     private var lastPartitionSchemeGpt = false
     private var driveSetupReady = false
@@ -173,6 +177,7 @@ class MainActivity : AppCompatActivity() {
         buttonPickIso = findViewById(R.id.button_pick_iso)
         buttonPickDestination = findViewById(R.id.button_pick_destination)
         textCopySource = findViewById(R.id.text_copy_source)
+        textCopyBootWarning = findViewById(R.id.text_copy_boot_warning)
         textCopyDestination = findViewById(R.id.text_copy_destination)
         checkboxVerifyReadback = findViewById(R.id.checkbox_verify_readback)
         editExpectedSha256 = findViewById(R.id.edit_expected_sha256)
@@ -534,6 +539,7 @@ class MainActivity : AppCompatActivity() {
         if (request?.action == UsbAction.COPY_ISO) {
             val status = state.text.render(this)
             textCopyStatus.text = state.copyResult?.let { result ->
+                applyCopyBootWarning(state)
                 status + "\n" + getString(R.string.copy_result_source_sha256, result.sourceSha256)
             } ?: status
         }
@@ -788,16 +794,21 @@ class MainActivity : AppCompatActivity() {
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         val generation = ++isoSourcePickGeneration
+        selectedIsoSource = null
+        textCopySource.setText(R.string.copy_source_checking)
+        showCopyBootWarning(null)
+        updateControls()
         scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) { SafDocumentAccess.inspectSource(applicationContext, uri) }
             }.onSuccess { source ->
                 if (isDestroyed || generation != isoSourcePickGeneration) return@onSuccess
                 selectedIsoSource = source
+                showCopyBootWarning(source.bootWarning)
                 textCopySource.text = getString(
                     R.string.copy_source_selected,
                     source.displayName,
-                    formatCapacity(source.sizeBytes),
+                    Formatter.formatFileSize(this@MainActivity, source.sizeBytes),
                 )
                 updateControls()
             }.onFailure { error ->
@@ -815,6 +826,28 @@ class MainActivity : AppCompatActivity() {
                 ).show()
             }
         }
+    }
+
+    private fun applyCopyBootWarning(state: UsbOperationState) {
+        val result = state.copyResult ?: return
+        // A resumed activity can receive the last result again after a new file was selected.
+        if (lastCopyResultId == state.id) return
+        lastCopyResultId = state.id
+        val source = selectedIsoSource
+        if (source != null && source.uri != state.request?.isoCopy?.sourceUri) return
+        if (source == null && isoSourcePickGeneration > 0) return
+        val warning = IsoBootWarning.identify(result.bytesCopied, result.sourceSha256)
+        selectedIsoSource = source?.copy(bootWarning = warning)
+        showCopyBootWarning(warning)
+    }
+
+    private fun showCopyBootWarning(warning: IsoBootWarning?) {
+        textCopyBootWarning.text = warning?.let(::copyBootWarningText)
+        textCopyBootWarning.visibility = if (warning == null) View.GONE else View.VISIBLE
+    }
+
+    private fun copyBootWarningText(warning: IsoBootWarning): String = when (warning) {
+        IsoBootWarning.MEMTEST_9_20_X86_64_LEGACY_BIOS -> getString(R.string.copy_memtest_920_bios_warning)
     }
 
     private fun handleCopyDestinationPicked(resultCode: Int, data: Intent?) {
@@ -903,14 +936,18 @@ class MainActivity : AppCompatActivity() {
     ) {
         val message = buildString {
             appendLine(getString(R.string.copy_confirm_source, source.displayName))
-            appendLine(getString(R.string.copy_confirm_size, formatCapacity(source.sizeBytes)))
+            appendLine(getString(R.string.copy_confirm_size, Formatter.formatFileSize(this@MainActivity, source.sizeBytes)))
             appendLine(getString(R.string.copy_confirm_destination, destination.label))
             appendLine(getString(
                 R.string.copy_confirm_readback,
                 getString(if (options.verifyReadback) R.string.copy_verify_on else R.string.copy_verify_off),
             ))
             if (preflight.nonBootableExtensionWarning) {
-                append(getString(R.string.copy_confirm_non_bootable))
+                appendLine(getString(R.string.copy_confirm_non_bootable))
+            }
+            source.bootWarning?.let { warning ->
+                appendLine()
+                append(copyBootWarningText(warning))
             }
         }.trimEnd()
         AlertDialog.Builder(this)
