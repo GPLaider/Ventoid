@@ -117,10 +117,10 @@ class DriveInspectorTest {
     @Test
     fun `gpt recommended beyond MBR addressable capacity`() {
         assertFalse(DriveInspector.isGptRecommended(0L))
-        assertFalse(DriveInspector.isGptRecommended(DriveInspector.MBR_MAX_ADDRESSABLE_BYTES))
-        assertTrue(
-            DriveInspector.isGptRecommended(DriveInspector.MBR_MAX_ADDRESSABLE_BYTES + 512L),
-        )
+        val twoTiB = 2L * 1024 * 1024 * 1024 * 1024
+        assertFalse(DriveInspector.isGptRecommended(twoTiB - 512L))
+        assertFalse(DriveInspector.isGptRecommended(twoTiB))
+        assertTrue(DriveInspector.isGptRecommended(twoTiB + 512L))
     }
 
     @Test

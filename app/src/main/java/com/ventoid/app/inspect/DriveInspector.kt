@@ -318,8 +318,8 @@ class DriveInspector(
         private val BOOTABLE_EXTENSIONS = setOf("iso", "img", "vhd", "vhdx", "vdi", "wim", "efi")
         private val versionPattern = Regex("""set\s+VENTOY_VERSION\s*=\s*"([^"]+)""")
 
-        /** Largest byte capacity an MBR table can describe (0xFFFFFFFF 512-byte sectors). */
-        const val MBR_MAX_ADDRESSABLE_BYTES: Long = 0xFFFF_FFFFL * SectorSource.SECTOR_SIZE
+        /** LBA 0 through 0xFFFFFFFF inclusive give 2^32 addressable sectors. */
+        const val MBR_MAX_ADDRESSABLE_BYTES: Long = 0x1_0000_0000L * SectorSource.SECTOR_SIZE
 
         /** Drives beyond the MBR limit need GPT to keep the whole capacity usable. */
         fun isGptRecommended(capacityBytes: Long): Boolean {
