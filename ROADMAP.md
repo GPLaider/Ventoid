@@ -1,6 +1,6 @@
 # Ventoid development roadmap
 
-Updated: 2026-12-27. This roadmap covers development and release verification.
+Updated 2026-12-29. This roadmap covers development and release verification.
 See [CHANGELOG.md](CHANGELOG.md) for implemented changes and
 [RECOVERY-HANDOFF.md](RECOVERY-HANDOFF.md) for historical verification evidence.
 
@@ -8,8 +8,8 @@ See [CHANGELOG.md](CHANGELOG.md) for implemented changes and
 
 | Item | State |
 | --- | --- |
-| Latest published Ventoid release | 1.1.1, versionCode 23, tag `v1.1.1` |
-| App version in this checkout | 1.1.1, versionCode 23 |
+| Latest published Ventoid release | [GitHub Releases](https://github.com/GPLaider/Ventoid/releases/latest) |
+| App version in this checkout | 1.1.2, versionCode 24, tag `v1.1.2` |
 | Bundled Ventoy | 1.1.19 |
 | Latest upstream release checked | [Ventoy 1.1.19](https://github.com/ventoy/Ventoy/releases/tag/v1.1.19), published 2026-12-04 |
 | Next app release target | Physical OTG validation matrix completion and post-1.1.0 fixes on the libusboid engine |
@@ -20,6 +20,11 @@ readback verification, transfer estimates, reserved-space validation, GPT
 BIOS boot repair, drive setup persistence, hex USB transport diagnostics,
 trust/setup guidance, and in-app SAF ISO copying. Updates now reject newer
 installed versions before writing.
+
+Version 1.1.2 adds [Memtest86+ 9.20 BIOS guidance](docs/MEMTEST_920_BIOS.md).
+Physical firmware and OTG checks remain open. A slow document provider can
+delay selection while the app identifies a matching-size file. A follow-up
+could let users cancel that check while preserving the warning before copying.
 
 ## 1.1.0 roadmap tracks
 

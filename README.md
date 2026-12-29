@@ -13,8 +13,8 @@ It is built for offline Android OTG workflows, released on F-Droid, licensed as 
 
 - **Trust at a glance:** offline, no root, no `INTERNET` permission, F-Droid source builds (`GPL-3.0-only`), and checksum-verified Ventoy 1.1.19.
 
-The latest published release is Ventoid 1.1.1. For the difference between
-tagged releases and development changes, see the [changelog](CHANGELOG.md).
+See the [latest published release](https://github.com/GPLaider/Ventoid/releases/latest)
+and the [changelog](CHANGELOG.md) for changes by version.
 Upcoming work and remaining release checks are tracked in the
 [roadmap](ROADMAP.md).
 
@@ -221,6 +221,11 @@ service runs, failure messages always disclose an uncleaned partial file
 locally, and new copy logs plus exported Diagnostics redact ISO filenames,
 SAF URIs, and copy status details. Ventoy stays at 1.1.19, and no reformat is
 needed for a working drive.
+
+[Ventoid 1.1.2](release-notes-v1.1.2.md) adds a **Copy ISO** warning for the
+standard Memtest86+ 9.20 x86-64 ISO and shows small file sizes more clearly.
+For Legacy BIOS, use the [GRUB edition](docs/MEMTEST_920_BIOS.md).
+The bundled Ventoy version remains 1.1.19. Existing drives need no reformat.
 
 ## Install
 

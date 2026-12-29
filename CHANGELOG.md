@@ -4,12 +4,13 @@ Tagged releases and the entries below distinguish published behavior from change
 available only in a source checkout. GitHub and F-Droid builds use separate
 signing identities.
 
-## Unreleased
+## 1.1.2
 
 - Warn in Copy ISO when the selected file matches the standard Memtest86+
   9.20 x86-64 ISO that failed in Ventoy normal mode under QEMU Legacy BIOS.
-  Recommend the GRUB edition and keep copying available for UEFI users.
-  Display the source file size in units suitable for small images.
+  Recommend the GRUB edition and keep copying available for UEFI users (#60).
+- Display small source image sizes in appropriate units in the picker and
+  confirmation dialog.
 
 ## 1.1.1
 
