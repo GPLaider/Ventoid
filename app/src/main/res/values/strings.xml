@@ -215,4 +215,5 @@
     <string name="update_confirm_title">Update this Ventoy drive?</string>
     <string name="update_confirm_message">Device: %1$s\nInstalled Ventoy: %2$s\nBundled Ventoy: %3$s\n\nThis writes Ventoy boot files to the drive. Back up important data first. The data partition is normally kept. Cancel makes no changes.</string>
     <string name="update_only_unsupported">This update-only build cannot install or erase drives. Nothing was written to the drive.</string>
+    <string name="update_unsafe_layout">Update is unavailable because the partition boundaries could not be verified. No changes were made.</string>
 </resources>

@@ -215,4 +215,5 @@
     <string name="update_confirm_title">要更新此 Ventoy 磁碟機嗎？</string>
     <string name="update_confirm_message">裝置：%1$s\n已安裝的 Ventoy：%2$s\n內建的 Ventoy：%3$s\n\n此操作會寫入磁碟機的 Ventoy 開機檔案。請先備份重要資料。資料分割區通常會保留。取消不會寫入任何內容。</string>
     <string name="update_only_unsupported">此僅限更新的版本無法安裝或清除磁碟機。未向磁碟機寫入任何內容。</string>
+    <string name="update_unsafe_layout">無法確認分割區邊界，已停用更新。磁碟機沒有變更。</string>
 </resources>

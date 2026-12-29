@@ -31,6 +31,7 @@ data class UpdateTarget(
         /** Never write a fixed-size EFI image over the data partition or backup GPT. */
         internal fun safeWriteRegions(report: DriveReport): Boolean {
             val layout = report.ventoyLayout ?: return false
+            if (layout.hasWriteConflict || report.partitionStyle == PartitionStyle.NONE) return false
             if (report.blockSize != VentoyConstants.SECTOR_SIZE || report.capacityBytes <= 0L) return false
             val sectors = report.capacityBytes / report.blockSize
             val tail = if (report.partitionStyle == PartitionStyle.GPT) 33L else 0L
@@ -38,7 +39,9 @@ data class UpdateTarget(
                 layout.efiStartSector < VentoyConstants.PART1_START_SECTOR ||
                 layout.efiStartSector > sectors - tail - layout.efiSectorCount
             ) return false
-            val start = layout.dataStartSector ?: return layout.dataSectorCount == null
+            // A generic 32 MiB ESP alone is insufficient to identify a Ventoy drive.
+            val start = layout.dataStartSector
+                ?: return layout.dataSectorCount == null && report.ventoyVersion != null
             val count = layout.dataSectorCount ?: return false
             return start >= VentoyConstants.PART1_START_SECTOR && count > 0L &&
                 start <= layout.efiStartSector - count

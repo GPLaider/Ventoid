@@ -622,6 +622,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun canUpdateDrive(report: DriveReport?): Boolean {
         if (report == null || !report.ventoyDetected || DriveNote.NEWER_THAN_BUNDLED in report.notes) return false
+        if (!UpdateTarget.safeWriteRegions(report)) return false
         return !BuildConfig.UPDATE_ONLY || UpdateTarget.from(report) != null
     }
 
@@ -734,7 +735,9 @@ class MainActivity : AppCompatActivity() {
                 report.bundledVersion ?: getString(R.string.inspect_version_unknown),
             )
             buttonUpdate.setText(if (DriveNote.UP_TO_DATE in report.notes) R.string.update_repair else R.string.update_run)
-            if (DriveNote.NEWER_THAN_BUNDLED in report.notes) {
+            if (!UpdateTarget.safeWriteRegions(report)) {
+                textUpdateStatus.append("\n" + getString(R.string.update_unsafe_layout))
+            } else if (DriveNote.NEWER_THAN_BUNDLED in report.notes) {
                 textUpdateStatus.append("\n" + getString(R.string.inspect_note_newer_than_bundled))
             }
         } else {

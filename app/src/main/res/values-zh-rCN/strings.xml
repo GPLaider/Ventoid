@@ -215,4 +215,5 @@
     <string name="update_confirm_title">要更新此 Ventoy 驱动器吗？</string>
     <string name="update_confirm_message">设备：%1$s\n已安装的 Ventoy：%2$s\n内置的 Ventoy：%3$s\n\n此操作会写入驱动器的 Ventoy 启动文件。请先备份重要数据。数据分区通常会保留。取消不会写入任何内容。</string>
     <string name="update_only_unsupported">此仅限更新的版本无法安装或擦除驱动器。未向驱动器写入任何内容。</string>
+    <string name="update_unsafe_layout">无法验证分区边界，更新已停用。驱动器未更改。</string>
 </resources>

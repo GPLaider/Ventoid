@@ -7,6 +7,7 @@ import com.ventoid.app.inspect.PartitionStyle
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -208,7 +209,79 @@ class VentoyUpdaterTest {
         assertArrayEquals(before, driver.backingBuffer)
     }
 
-    private fun installToMemoryDisk(useGpt: Boolean, version: String?): MemoryBlockDeviceDriver {
+    @Test
+    fun `a third partition cannot be overwritten by an MBR or GPT update`() {
+        for (gpt in listOf(false, true)) {
+            val driver = installToMemoryDisk(useGpt = gpt, version = null)
+            val efiStart = checkNotNull(DriveInspector(driver).inspect(targetImage).ventoyLayout).efiStartSector
+            val table = java.nio.ByteBuffer.wrap(driver.backingBuffer).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            for (start in listOf(128L, efiStart + 16L)) {
+                if (gpt) {
+                    val offset = 2 * 512 + 2 * 128
+                    table.put(offset, 1)
+                    table.putLong(offset + 32, start)
+                    table.putLong(offset + 40, start + 7)
+                } else {
+                    val offset = 446 + 2 * 16
+                    table.put(offset + 4, 0x83.toByte())
+                    table.putInt(offset + 8, start.toInt())
+                    table.putInt(offset + 12, 8)
+                }
+                assertUnsafeAndUnchanged(driver)
+            }
+        }
+    }
+
+    @Test
+    fun `the same sized EFI partition alone cannot authorize an update`() {
+        val driver = installToMemoryDisk(useGpt = false, version = null)
+        val efi = checkNotNull(DriveInspector(driver).inspect(targetImage).ventoyLayout).efiStartSector
+        driver.backingBuffer.fill(0, 446, 462)
+        val start = (efi * 512).toInt()
+        driver.backingBuffer.fill(0, start, start + 512)
+        assertUnsafeAndUnchanged(driver)
+    }
+
+    @Test
+    fun `a partition after VTOYEFI in reserved space stays intact`() {
+        val driver = installToMemoryDisk(useGpt = false, version = null, reserve = 8192)
+        val table = java.nio.ByteBuffer.wrap(driver.backingBuffer).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        val offset = 446 + 2 * 16
+        val start = driver.blocks - 8192
+        table.put(offset + 4, 0x83.toByte())
+        table.putInt(offset + 8, start.toInt())
+        table.putInt(offset + 12, 8192)
+        val marker = writeMarker(driver, start)
+        val confirmed = checkNotNull(UpdateTarget.from(DriveInspector(driver).inspect(targetImage)))
+        VentoyUpdater(driver, confirmed).update(
+            TestBootAssets.read("boot/boot.img"), TestBootAssets.read("boot/core.img"), targetImage,
+        )
+        assertArrayEquals(marker, driver.backingBuffer.copyOfRange((start * 512).toInt(), (start * 512).toInt() + marker.size))
+    }
+
+    @Test
+    fun `a GPT array spanning the core image makes the drive read only`() {
+        val driver = installToMemoryDisk(useGpt = true, version = null)
+        val table = java.nio.ByteBuffer.wrap(driver.backingBuffer).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        table.putInt(512 + 80, 132) // 33 sectors from LBA 2 occupy the first core sector.
+        assertUnsafeAndUnchanged(driver)
+    }
+
+    private fun assertUnsafeAndUnchanged(driver: MemoryBlockDeviceDriver) {
+        val before = driver.backingBuffer.copyOf()
+        val inspected = DriveInspector(driver).inspect(targetImage)
+        assertTrue(inspected.ventoyDetected)
+        assertFalse(UpdateTarget.safeWriteRegions(inspected))
+        assertNull(UpdateTarget.from(inspected))
+        assertThrows<IOException> {
+            VentoyUpdater(driver).update(
+                TestBootAssets.read("boot/boot.img"), TestBootAssets.read("boot/core.img"), targetImage,
+            )
+        }
+        assertArrayEquals(before, driver.backingBuffer)
+    }
+
+    private fun installToMemoryDisk(useGpt: Boolean, version: String?, reserve: Long = 0): MemoryBlockDeviceDriver {
         val driver = MemoryBlockDeviceDriver(DISK_BYTES, VentoyConstants.SECTOR_SIZE)
         val image = if (version == null) targetImage else patchedTargetImage(version)
         VentoyInstaller(driver).install(
@@ -216,6 +289,7 @@ class VentoyUpdaterTest {
             coreImg = TestBootAssets.read("boot/core.img"),
             ventoyDiskImg = image,
             useGpt = useGpt,
+            reserveSectors = reserve,
         )
         return driver
     }
