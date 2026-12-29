@@ -11,90 +11,125 @@ import com.ventoid.app.install.InstallStage
 import com.ventoid.app.install.PartitionScheme
 import com.ventoid.app.inspect.DriveInspector
 import io.github.gplaider.libusboid.CacheSyncUnsupportedException
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
 class UsbOperationStoreTest {
     private val target = UsbTarget("device-1:interface-0", "USB drive", "/dev/bus/usb/001/002")
 
-    @AfterEach
-    fun releaseReservation() {
-        UsbOperationStore.finish(UsbOperationStore.state.value.id, StatusText(R.string.operation_cancelled))
+    private val queue = UsbOperationQueue()
+
+    @Test
+    fun `package changes and USB work cannot overlap even during permission or erase confirmation`() {
+        val queue = UsbOperationQueue(localPackageOnly = true)
+        val verified = com.ventoid.app.install.InstallerAssets.SecureBootSupport(emptyList(), emptyList(), "verified")
+        val saved = PackageState(present = true, support = verified)
+        assertNull(queue.reserve(UsbRequest(UsbAction.PREPARE, target)))
+        assertNull(queue.reserve(UsbRequest(UsbAction.UPDATE, target)))
+        assertTrue(queue.beginPackageTask(PackageTask.IMPORT))
+        try {
+            assertFalse(queue.beginPackageTask(PackageTask.REMOVE))
+            for (action in UsbAction.entries) {
+                assertNull(queue.reserve(UsbRequest(action, target)))
+            }
+        } finally {
+            queue.finishPackageTask(saved)
+        }
+        val id = queue.reserve(UsbRequest(UsbAction.PREPARE, target))!!
+        assertFalse(queue.beginPackageTask(PackageTask.REMOVE))
+        assertTrue(queue.authorize(id))
+        assertNotNull(queue.claim(id))
+        assertFalse(queue.beginPackageTask(PackageTask.IMPORT))
+        queue.awaitConfirmation(id, 4096)
+        assertFalse(queue.beginPackageTask(PackageTask.REMOVE))
+        queue.cancelPending(id)
+        assertTrue(queue.beginPackageTask(PackageTask.CHECK))
+        queue.finishPackageTask(saved)
+    }
+
+    @Test
+    fun `update trial rejects every unconfirmed write before taking a reservation`() {
+        val trial = UsbOperationQueue(updateOnly = true)
+        assertFalse(trial.beginPackageTask(PackageTask.IMPORT))
+        for (action in UsbAction.entries.filter { it != UsbAction.INSPECT }) {
+            assertNull(trial.reserve(UsbRequest(action, target)))
+        }
+        assertFalse(trial.state.value.busy)
+        assertNotNull(trial.reserve(UsbRequest(UsbAction.INSPECT, target)))
     }
 
     @Test
     fun `install requires explicit confirmation of a successful prepare probe`() {
-        assertNull(UsbOperationStore.reserve(UsbRequest(UsbAction.INSTALL, target, expectedCapacity = 4096)))
-        val inspect = UsbOperationStore.reserve(UsbRequest(UsbAction.INSPECT, target))!!
-        assertTrue(UsbOperationStore.authorize(inspect))
-        assertNotNull(UsbOperationStore.claim(inspect))
-        UsbOperationStore.awaitConfirmation(inspect, 4096)
-        assertFalse(UsbOperationStore.confirm(inspect))
-        assertFalse(UsbOperationStore.state.value.awaitingConfirmation)
-        UsbOperationStore.finish(inspect, StatusText(R.string.inspect_done))
+        assertNull(queue.reserve(UsbRequest(UsbAction.INSTALL, target, expectedCapacity = 4096)))
+        val inspect = queue.reserve(UsbRequest(UsbAction.INSPECT, target))!!
+        assertTrue(queue.authorize(inspect))
+        assertNotNull(queue.claim(inspect))
+        queue.awaitConfirmation(inspect, 4096)
+        assertFalse(queue.confirm(inspect))
+        assertFalse(queue.state.value.awaitingConfirmation)
+        queue.finish(inspect, StatusText(R.string.inspect_done))
 
-        val id = UsbOperationStore.reserve(UsbRequest(UsbAction.PREPARE, target))!!
-        assertTrue(UsbOperationStore.authorize(id))
-        assertNotNull(UsbOperationStore.claim(id))
-        UsbOperationStore.awaitConfirmation(id, 0)
-        assertFalse(UsbOperationStore.confirm(id))
-        assertFalse(UsbOperationStore.state.value.busy)
-        assertEquals(ErrorCode.E_CAPACITY, UsbOperationStore.state.value.lastErrorCode)
+        val id = queue.reserve(UsbRequest(UsbAction.PREPARE, target))!!
+        assertTrue(queue.authorize(id))
+        assertNotNull(queue.claim(id))
+        queue.awaitConfirmation(id, 0)
+        assertFalse(queue.confirm(id))
+        assertFalse(queue.state.value.busy)
+        assertEquals(ErrorCode.E_CAPACITY, queue.state.value.lastErrorCode)
     }
 
     @Test
     fun `permission is required before a service can claim a request`() {
-        val id = UsbOperationStore.reserve(UsbRequest(UsbAction.INSPECT, target))!!
-        assertNull(UsbOperationStore.claim(id))
-        assertTrue(UsbOperationStore.authorize(id))
-        assertFalse(UsbOperationStore.authorize(id))
-        assertNotNull(UsbOperationStore.claim(id))
-        assertNull(UsbOperationStore.claim(id))
+        val id = queue.reserve(UsbRequest(UsbAction.INSPECT, target))!!
+        assertNull(queue.claim(id))
+        assertTrue(queue.authorize(id))
+        assertFalse(queue.authorize(id))
+        assertNotNull(queue.claim(id))
+        assertNull(queue.claim(id))
     }
 
     @Test
     fun `progress remains available to a replacement screen without releasing the writer`() {
-        val id = UsbOperationStore.reserve(UsbRequest(UsbAction.UPDATE, target))!!
-        UsbOperationStore.authorize(id)
-        UsbOperationStore.claim(id)
+        val id = queue.reserve(UsbRequest(UsbAction.UPDATE, target))!!
+        queue.authorize(id)
+        queue.claim(id)
         val presentation = InstallProgressPresenter.forStep(InstallStage.VENTOY, 42)
-        UsbOperationStore.progress(id, StatusText(R.string.progress_ventoy), presentation)
-        val replacementScreen = UsbOperationStore.state.value
+        queue.progress(id, StatusText(R.string.progress_ventoy), presentation)
+        val replacementScreen = queue.state.value
         assertTrue(replacementScreen.busy)
         assertEquals(presentation, replacementScreen.presentation)
-        UsbOperationStore.cancelPending(id)
-        assertTrue(UsbOperationStore.state.value.busy)
-        assertNull(UsbOperationStore.reserve(UsbRequest(UsbAction.INSTALL, target)))
+        queue.cancelPending(id)
+        assertTrue(queue.state.value.busy)
+        assertNull(queue.reserve(UsbRequest(UsbAction.INSTALL, target)))
     }
 
     @Test
     fun `confirmation binds the write request to the capacity read during preflight`() {
-        val id = UsbOperationStore.reserve(UsbRequest(UsbAction.PREPARE, target))!!
-        UsbOperationStore.authorize(id)
-        UsbOperationStore.claim(id)
-        UsbOperationStore.awaitConfirmation(id, 32L * 1024 * 1024 * 1024)
-        assertTrue(UsbOperationStore.state.value.awaitingConfirmation)
-        assertTrue(UsbOperationStore.confirm(id))
-        val write = UsbOperationStore.claim(id)!!
+        val id = queue.reserve(UsbRequest(UsbAction.PREPARE, target))!!
+        queue.authorize(id)
+        queue.claim(id)
+        queue.awaitConfirmation(id, 32L * 1024 * 1024 * 1024)
+        assertTrue(queue.state.value.awaitingConfirmation)
+        assertTrue(queue.confirm(id))
+        val write = queue.claim(id)!!
         assertEquals(UsbAction.INSTALL, write.action)
         assertEquals(32L * 1024 * 1024 * 1024, write.expectedCapacity)
     }
 
     @Test
     fun `failed preflight leaves stages pending and cannot be confirmed`() {
-        val id = UsbOperationStore.reserve(UsbRequest(UsbAction.PREPARE, target))!!
-        assertTrue(UsbOperationStore.authorize(id))
-        assertNotNull(UsbOperationStore.claim(id))
-        UsbOperationStore.finish(
+        val id = queue.reserve(UsbRequest(UsbAction.PREPARE, target))!!
+        assertTrue(queue.authorize(id))
+        assertNotNull(queue.claim(id))
+        queue.finish(
             id,
             StatusText(R.string.install_preflight_failed_with_reason, listOf("open failed")),
             failed = true,
         )
-        val state = UsbOperationStore.state.value
+        val state = queue.state.value
         assertFalse(state.busy)
         assertFalse(state.awaitingConfirmation)
-        assertFalse(UsbOperationStore.confirm(id))
+        assertFalse(queue.confirm(id))
         assertEquals(
             List(InstallUiStage.entries.size) { InstallUiStageState.PENDING },
             state.presentation.stageStates,
@@ -105,105 +140,105 @@ class UsbOperationStoreTest {
 
     @Test
     fun `detach during preflight cannot leave a confirmable write request`() {
-        val id = UsbOperationStore.reserve(UsbRequest(UsbAction.PREPARE, target))!!
-        UsbOperationStore.authorize(id)
-        UsbOperationStore.claim(id)
-        UsbOperationStore.detached(target.deviceName)
-        assertTrue(UsbOperationStore.state.value.busy, "Session must close before unlocking")
-        UsbOperationStore.awaitConfirmation(id, 1024)
-        assertFalse(UsbOperationStore.state.value.busy)
-        assertFalse(UsbOperationStore.confirm(id))
+        val id = queue.reserve(UsbRequest(UsbAction.PREPARE, target))!!
+        queue.authorize(id)
+        queue.claim(id)
+        queue.detached(target.deviceName)
+        assertTrue(queue.state.value.busy, "Session must close before unlocking")
+        queue.awaitConfirmation(id, 1024)
+        assertFalse(queue.state.value.busy)
+        assertFalse(queue.confirm(id))
     }
 
     @Test
     fun `over 2 TiB prepare auto-switches MBR to GPT and keeps GPT after confirmation`() {
-        val id = UsbOperationStore.reserve(
+        val id = queue.reserve(
             UsbRequest(UsbAction.PREPARE, target, PartitionScheme.MBR)
         )!!
-        UsbOperationStore.authorize(id)
-        UsbOperationStore.claim(id)
+        queue.authorize(id)
+        queue.claim(id)
         val capacity = 3L * 1024 * 1024 * 1024 * 1024
-        UsbOperationStore.awaitConfirmation(id, capacity)
+        queue.awaitConfirmation(id, capacity)
 
-        assertTrue(UsbOperationStore.state.value.awaitingConfirmation)
-        assertTrue(UsbOperationStore.state.value.autoSwitchedToGpt)
-        assertEquals(PartitionScheme.GPT, UsbOperationStore.state.value.request?.scheme)
-        assertTrue(UsbOperationStore.confirm(id))
-        assertEquals(PartitionScheme.GPT, UsbOperationStore.state.value.request?.scheme)
-        assertEquals(capacity, UsbOperationStore.state.value.request?.expectedCapacity)
-        val write = UsbOperationStore.claim(id)!!
+        assertTrue(queue.state.value.awaitingConfirmation)
+        assertTrue(queue.state.value.autoSwitchedToGpt)
+        assertEquals(PartitionScheme.GPT, queue.state.value.request?.scheme)
+        assertTrue(queue.confirm(id))
+        assertEquals(PartitionScheme.GPT, queue.state.value.request?.scheme)
+        assertEquals(capacity, queue.state.value.request?.expectedCapacity)
+        val write = queue.claim(id)!!
         assertEquals(UsbAction.INSTALL, write.action)
         assertEquals(PartitionScheme.GPT, write.scheme)
     }
 
     @Test
     fun `at most 2 TiB prepare keeps MBR without auto-switch`() {
-        val id = UsbOperationStore.reserve(
+        val id = queue.reserve(
             UsbRequest(UsbAction.PREPARE, target, PartitionScheme.MBR)
         )!!
-        UsbOperationStore.authorize(id)
-        UsbOperationStore.claim(id)
-        UsbOperationStore.awaitConfirmation(id, DriveInspector.MBR_MAX_ADDRESSABLE_BYTES)
+        queue.authorize(id)
+        queue.claim(id)
+        queue.awaitConfirmation(id, DriveInspector.MBR_MAX_ADDRESSABLE_BYTES)
 
-        assertFalse(UsbOperationStore.state.value.autoSwitchedToGpt)
-        assertEquals(PartitionScheme.MBR, UsbOperationStore.state.value.request?.scheme)
-        assertTrue(UsbOperationStore.confirm(id))
-        assertEquals(PartitionScheme.MBR, UsbOperationStore.state.value.request?.scheme)
+        assertFalse(queue.state.value.autoSwitchedToGpt)
+        assertEquals(PartitionScheme.MBR, queue.state.value.request?.scheme)
+        assertTrue(queue.confirm(id))
+        assertEquals(PartitionScheme.MBR, queue.state.value.request?.scheme)
     }
 
     @Test
     fun `over 2 TiB prepare already using GPT does not report an auto-switch`() {
-        val id = UsbOperationStore.reserve(
+        val id = queue.reserve(
             UsbRequest(UsbAction.PREPARE, target, PartitionScheme.GPT)
         )!!
-        UsbOperationStore.authorize(id)
-        UsbOperationStore.claim(id)
-        UsbOperationStore.awaitConfirmation(id, 3L * 1024 * 1024 * 1024 * 1024)
+        queue.authorize(id)
+        queue.claim(id)
+        queue.awaitConfirmation(id, 3L * 1024 * 1024 * 1024 * 1024)
 
-        assertFalse(UsbOperationStore.state.value.autoSwitchedToGpt)
-        assertEquals(PartitionScheme.GPT, UsbOperationStore.state.value.request?.scheme)
+        assertFalse(queue.state.value.autoSwitchedToGpt)
+        assertEquals(PartitionScheme.GPT, queue.state.value.request?.scheme)
     }
 
     @Test
     fun `post-install actions appear only after a successful install or update`() {
-        val id = UsbOperationStore.reserve(
+        val id = queue.reserve(
             UsbRequest(UsbAction.PREPARE, target, PartitionScheme.MBR)
         )!!
-        UsbOperationStore.authorize(id)
-        UsbOperationStore.claim(id)
-        UsbOperationStore.awaitConfirmation(id, 32L * 1024 * 1024 * 1024)
-        assertTrue(UsbOperationStore.confirm(id))
-        UsbOperationStore.claim(id)
-        UsbOperationStore.finish(id, StatusText(R.string.install_success_confirmed, listOf("1.1.19")))
+        queue.authorize(id)
+        queue.claim(id)
+        queue.awaitConfirmation(id, 32L * 1024 * 1024 * 1024)
+        assertTrue(queue.confirm(id))
+        queue.claim(id)
+        queue.finish(id, StatusText(R.string.install_success_confirmed, listOf("1.1.19")))
 
-        assertFalse(UsbOperationStore.state.value.autoSwitchedToGpt)
-        assertTrue(UsbOperationStore.state.value.showPostInstallActions)
-        UsbOperationStore.detached(target.deviceName)
-        assertFalse(UsbOperationStore.state.value.showPostInstallActions)
-        assertFalse(UsbOperationStore.state.value.autoSwitchedToGpt)
+        assertFalse(queue.state.value.autoSwitchedToGpt)
+        assertTrue(queue.state.value.showPostInstallActions)
+        queue.detached(target.deviceName)
+        assertFalse(queue.state.value.showPostInstallActions)
+        assertFalse(queue.state.value.autoSwitchedToGpt)
     }
 
     @Test
     fun `failed install and inspect never show post-install actions`() {
-        val failedInstall = UsbOperationStore.reserve(
+        val failedInstall = queue.reserve(
             UsbRequest(UsbAction.PREPARE, target, PartitionScheme.MBR)
         )!!
-        UsbOperationStore.authorize(failedInstall)
-        UsbOperationStore.claim(failedInstall)
-        UsbOperationStore.awaitConfirmation(failedInstall, 32L * 1024 * 1024 * 1024)
-        assertTrue(UsbOperationStore.confirm(failedInstall))
-        UsbOperationStore.finish(
+        queue.authorize(failedInstall)
+        queue.claim(failedInstall)
+        queue.awaitConfirmation(failedInstall, 32L * 1024 * 1024 * 1024)
+        assertTrue(queue.confirm(failedInstall))
+        queue.finish(
             failedInstall,
             StatusText(R.string.install_failed_with_reason, listOf("failed")),
             failed = true,
         )
-        assertFalse(UsbOperationStore.state.value.showPostInstallActions)
+        assertFalse(queue.state.value.showPostInstallActions)
 
-        val inspect = UsbOperationStore.reserve(UsbRequest(UsbAction.INSPECT, target))!!
-        UsbOperationStore.authorize(inspect)
-        UsbOperationStore.claim(inspect)
-        UsbOperationStore.finish(inspect, StatusText(R.string.inspect_done))
-        assertFalse(UsbOperationStore.state.value.showPostInstallActions)
+        val inspect = queue.reserve(UsbRequest(UsbAction.INSPECT, target))!!
+        queue.authorize(inspect)
+        queue.claim(inspect)
+        queue.finish(inspect, StatusText(R.string.inspect_done))
+        assertFalse(queue.state.value.showPostInstallActions)
     }
 
     @Test
@@ -245,39 +280,39 @@ class UsbOperationStoreTest {
 
     @Test
     fun `last error code is recorded on failure and cleared by next reserve or success`() {
-        val failedId = UsbOperationStore.reserve(UsbRequest(UsbAction.INSPECT, target))!!
-        UsbOperationStore.authorize(failedId)
-        UsbOperationStore.claim(failedId)
-        UsbOperationStore.finish(
+        val failedId = queue.reserve(UsbRequest(UsbAction.INSPECT, target))!!
+        queue.authorize(failedId)
+        queue.claim(failedId)
+        queue.finish(
             failedId,
             StatusText(R.string.inspect_failed_with_reason, listOf("readback failed")),
             failed = true,
             errorCode = ErrorCode.E_VERIFICATION,
         )
-        assertEquals(ErrorCode.E_VERIFICATION, UsbOperationStore.state.value.lastErrorCode)
+        assertEquals(ErrorCode.E_VERIFICATION, queue.state.value.lastErrorCode)
 
-        val nextId = UsbOperationStore.reserve(UsbRequest(UsbAction.INSPECT, target))!!
-        assertEquals(nextId, UsbOperationStore.state.value.id)
-        assertNull(UsbOperationStore.state.value.lastErrorCode)
+        val nextId = queue.reserve(UsbRequest(UsbAction.INSPECT, target))!!
+        assertEquals(nextId, queue.state.value.id)
+        assertNull(queue.state.value.lastErrorCode)
 
-        UsbOperationStore.authorize(nextId)
-        UsbOperationStore.claim(nextId)
-        UsbOperationStore.finish(nextId, StatusText(R.string.inspect_done))
-        assertNull(UsbOperationStore.state.value.lastErrorCode)
+        queue.authorize(nextId)
+        queue.claim(nextId)
+        queue.finish(nextId, StatusText(R.string.inspect_done))
+        assertNull(queue.state.value.lastErrorCode)
     }
 
     @Test
     fun `detach is permanent for the current operation and an unrelated device does not affect it`() {
-        val id = UsbOperationStore.reserve(UsbRequest(UsbAction.UPDATE, target))!!
-        UsbOperationStore.authorize(id)
-        UsbOperationStore.claim(id)
-        UsbOperationStore.detached("another-device")
-        assertTrue(UsbOperationStore.isConnected(id))
-        UsbOperationStore.detached(target.deviceName)
-        assertFalse(UsbOperationStore.isConnected(id))
-        UsbOperationStore.finish(id, StatusText(R.string.update_success_log))
-        assertEquals(R.string.usb_disconnected, UsbOperationStore.state.value.text.resource)
-        assertNull(UsbOperationStore.state.value.report)
+        val id = queue.reserve(UsbRequest(UsbAction.UPDATE, target))!!
+        queue.authorize(id)
+        queue.claim(id)
+        queue.detached("another-device")
+        assertTrue(queue.isConnected(id))
+        queue.detached(target.deviceName)
+        assertFalse(queue.isConnected(id))
+        queue.finish(id, StatusText(R.string.update_success_log))
+        assertEquals(R.string.usb_disconnected, queue.state.value.text.resource)
+        assertNull(queue.state.value.report)
     }
 
     private fun isoCopyJob() = IsoCopyJob(
@@ -296,88 +331,88 @@ class UsbOperationStoreTest {
 
     @Test
     fun `COPY_ISO excludes prepare update inspect and another copy while running`() {
-        val id = UsbOperationStore.reserve(copyRequest())!!
-        assertTrue(UsbOperationStore.authorize(id))
-        assertNotNull(UsbOperationStore.claim(id))
-        assertEquals(UsbAction.COPY_ISO, UsbOperationStore.state.value.request?.action)
-        assertEquals(isoCopyJob(), UsbOperationStore.state.value.request?.isoCopy)
+        val id = queue.reserve(copyRequest())!!
+        assertTrue(queue.authorize(id))
+        assertNotNull(queue.claim(id))
+        assertEquals(UsbAction.COPY_ISO, queue.state.value.request?.action)
+        assertEquals(isoCopyJob(), queue.state.value.request?.isoCopy)
 
-        assertNull(UsbOperationStore.reserve(UsbRequest(UsbAction.PREPARE, target)))
-        assertNull(UsbOperationStore.reserve(UsbRequest(UsbAction.UPDATE, target)))
-        assertNull(UsbOperationStore.reserve(UsbRequest(UsbAction.INSPECT, target)))
-        assertNull(UsbOperationStore.reserve(copyRequest()))
+        assertNull(queue.reserve(UsbRequest(UsbAction.PREPARE, target)))
+        assertNull(queue.reserve(UsbRequest(UsbAction.UPDATE, target)))
+        assertNull(queue.reserve(UsbRequest(UsbAction.INSPECT, target)))
+        assertNull(queue.reserve(copyRequest()))
 
         val result = IsoCopyResult("test.iso", 1024L, "A".repeat(64), true, null)
-        UsbOperationStore.finish(
+        queue.finish(
             id,
             StatusText(R.string.copy_success_verified, listOf("test.iso")),
             copyResult = result,
         )
-        assertFalse(UsbOperationStore.state.value.busy)
-        assertEquals(result, UsbOperationStore.state.value.copyResult)
+        assertFalse(queue.state.value.busy)
+        assertEquals(result, queue.state.value.copyResult)
 
-        val next = UsbOperationStore.reserve(copyRequest())
+        val next = queue.reserve(copyRequest())
         assertNotNull(next)
-        assertTrue(UsbOperationStore.state.value.busy)
-        assertEquals(UsbAction.COPY_ISO, UsbOperationStore.state.value.request?.action)
+        assertTrue(queue.state.value.busy)
+        assertEquals(UsbAction.COPY_ISO, queue.state.value.request?.action)
     }
 
     @Test
     fun `COPY_ISO is blocked by every other active operation`() {
         for (action in listOf(UsbAction.PREPARE, UsbAction.UPDATE, UsbAction.INSPECT)) {
-            val id = UsbOperationStore.reserve(UsbRequest(action, target))!!
+            val id = queue.reserve(UsbRequest(action, target))!!
             assertNotNull(id)
             assertNull(
-                UsbOperationStore.reserve(copyRequest()),
+                queue.reserve(copyRequest()),
                 "COPY_ISO must be blocked while $action is active",
             )
-            UsbOperationStore.finish(id, StatusText(R.string.operation_cancelled))
-            assertFalse(UsbOperationStore.state.value.busy)
+            queue.finish(id, StatusText(R.string.operation_cancelled))
+            assertFalse(queue.state.value.busy)
         }
     }
 
     @Test
     fun `requestCancel is accepted only for COPY_ISO`() {
         for (action in listOf(UsbAction.PREPARE, UsbAction.UPDATE, UsbAction.INSPECT)) {
-            val id = UsbOperationStore.reserve(UsbRequest(action, target))!!
-            UsbOperationStore.authorize(id)
-            UsbOperationStore.claim(id)
-            assertFalse(UsbOperationStore.requestCancel(id), "Expected cancel rejected for $action")
-            assertFalse(UsbOperationStore.isCancelRequested(id))
-            assertFalse(UsbOperationStore.state.value.cancelRequested)
-            UsbOperationStore.finish(id, StatusText(R.string.operation_cancelled))
+            val id = queue.reserve(UsbRequest(action, target))!!
+            queue.authorize(id)
+            queue.claim(id)
+            assertFalse(queue.requestCancel(id), "Expected cancel rejected for $action")
+            assertFalse(queue.isCancelRequested(id))
+            assertFalse(queue.state.value.cancelRequested)
+            queue.finish(id, StatusText(R.string.operation_cancelled))
         }
 
-        val id = UsbOperationStore.reserve(copyRequest())!!
-        UsbOperationStore.authorize(id)
-        UsbOperationStore.claim(id)
+        val id = queue.reserve(copyRequest())!!
+        queue.authorize(id)
+        queue.claim(id)
 
-        assertFalse(UsbOperationStore.requestCancel(id + 1L))
-        assertFalse(UsbOperationStore.isCancelRequested(id + 1L))
-        assertFalse(UsbOperationStore.state.value.cancelRequested)
+        assertFalse(queue.requestCancel(id + 1L))
+        assertFalse(queue.isCancelRequested(id + 1L))
+        assertFalse(queue.state.value.cancelRequested)
 
-        assertTrue(UsbOperationStore.requestCancel(id))
-        assertTrue(UsbOperationStore.isCancelRequested(id))
-        assertTrue(UsbOperationStore.state.value.cancelRequested)
-        assertTrue(UsbOperationStore.state.value.busy)
-        assertNull(UsbOperationStore.reserve(UsbRequest(UsbAction.INSPECT, target)))
+        assertTrue(queue.requestCancel(id))
+        assertTrue(queue.isCancelRequested(id))
+        assertTrue(queue.state.value.cancelRequested)
+        assertTrue(queue.state.value.busy)
+        assertNull(queue.reserve(UsbRequest(UsbAction.INSPECT, target)))
 
-        UsbOperationStore.finish(
+        queue.finish(
             id,
             StatusText(R.string.copy_cancelled_cleaned),
             copyResult = null,
         )
-        assertFalse(UsbOperationStore.state.value.cancelRequested)
-        assertFalse(UsbOperationStore.isCancelRequested(id))
-        assertFalse(UsbOperationStore.requestCancel(id))
+        assertFalse(queue.state.value.cancelRequested)
+        assertFalse(queue.isCancelRequested(id))
+        assertFalse(queue.requestCancel(id))
     }
 
     @Test
     fun `finish stores the copy result and clears a pending cancel request`() {
-        val id = UsbOperationStore.reserve(copyRequest())!!
-        UsbOperationStore.authorize(id)
-        UsbOperationStore.claim(id)
-        assertTrue(UsbOperationStore.requestCancel(id))
+        val id = queue.reserve(copyRequest())!!
+        queue.authorize(id)
+        queue.claim(id)
+        assertTrue(queue.requestCancel(id))
 
         val result = IsoCopyResult(
             finalFileName = "test.iso",
@@ -386,17 +421,17 @@ class UsbOperationStoreTest {
             readbackVerified = false,
             expectedSha256Matched = true,
         )
-        UsbOperationStore.finish(
+        queue.finish(
             id,
             StatusText(R.string.copy_success, listOf("test.iso")),
             copyResult = result,
         )
 
-        val state = UsbOperationStore.state.value
+        val state = queue.state.value
         assertFalse(state.busy)
         assertFalse(state.cancelRequested)
         assertEquals(result, state.copyResult)
         assertEquals(R.string.copy_success, state.text.resource)
-        assertFalse(UsbOperationStore.requestCancel(id))
+        assertFalse(queue.requestCancel(id))
     }
 }

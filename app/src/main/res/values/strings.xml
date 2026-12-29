@@ -208,4 +208,11 @@
     <string name="last_prepared_summary">Last prepared: Ventoy %1$s · %2$s · %3$s</string>
     <string name="diagnostics_error_code_line">Error code: %1$s</string>
     <string name="diagnostics_compat_template">Compatibility report template (copy when sharing an issue):\nPC model:\nBIOS or UEFI firmware and version:\nSecure Boot (on/off) and MOK result:\nUSB drive and OTG adapter:\nVentoid version:\nISO tested (name and source):\nBoot mode (UEFI/CSM) and Ventoy hotkeys tried:\nResult (what happened and error message):</string>
+
+    <string name="secure_boot_not_imported">Import the Ventoy 1.1.19 package to check Ventoy EFI files.</string>
+    <string name="package_status_invalid">The imported Ventoy package could not be verified. Import the official package again or remove it.</string>
+    <string name="package_required_for_write">Import and verify the official Ventoy 1.1.19 package before preparing or updating a USB drive.</string>
+    <string name="update_confirm_title">Update this Ventoy drive?</string>
+    <string name="update_confirm_message">Device: %1$s\nInstalled Ventoy: %2$s\nBundled Ventoy: %3$s\n\nThis writes Ventoy boot files to the drive. Back up important data first. The data partition is normally kept. Cancel makes no changes.</string>
+    <string name="update_only_unsupported">This update-only build cannot install or erase drives. Nothing was written to the drive.</string>
 </resources>

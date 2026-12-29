@@ -208,4 +208,11 @@
     <string name="last_prepared_summary">上次準備：Ventoy %1$s · %2$s · %3$s</string>
     <string name="diagnostics_error_code_line">錯誤代碼：%1$s</string>
     <string name="diagnostics_compat_template">相容性報告範本（分享問題時複製）：\n電腦型號：\nBIOS 或 UEFI 韌體與版本：\nSecure Boot（開啟/關閉）與 MOK 結果：\nUSB 磁碟機與 OTG 轉接器：\nVentoid 版本：\n測試的 ISO（名稱與來源）：\n開機模式（UEFI/CSM）與嘗試的 Ventoy 快速鍵：\n結果（發生什麼事以及錯誤訊息）：</string>
+
+    <string name="secure_boot_not_imported">匯入 Ventoy 1.1.19 套件以檢查 Ventoy EFI 檔案。</string>
+    <string name="package_status_invalid">無法驗證已匯入的 Ventoy 套件。請重新匯入官方套件或將其移除。</string>
+    <string name="package_required_for_write">準備或更新 USB 磁碟機之前，請先匯入並驗證官方 Ventoy 1.1.19 套件。</string>
+    <string name="update_confirm_title">要更新此 Ventoy 磁碟機嗎？</string>
+    <string name="update_confirm_message">裝置：%1$s\n已安裝的 Ventoy：%2$s\n內建的 Ventoy：%3$s\n\n此操作會寫入磁碟機的 Ventoy 開機檔案。請先備份重要資料。資料分割區通常會保留。取消不會寫入任何內容。</string>
+    <string name="update_only_unsupported">此僅限更新的版本無法安裝或清除磁碟機。未向磁碟機寫入任何內容。</string>
 </resources>

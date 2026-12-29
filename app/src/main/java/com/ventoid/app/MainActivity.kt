@@ -50,6 +50,7 @@ import com.ventoid.app.installer.VentoyConstants
 import com.ventoid.app.inspect.DriveNote
 import com.ventoid.app.inspect.DriveReport
 import com.ventoid.app.inspect.PartitionStyle
+import com.ventoid.app.installer.UpdateTarget
 import com.ventoid.app.operation.ErrorCode
 import com.ventoid.app.operation.LastPreparedRecord
 import com.ventoid.app.operation.LastPreparedStore
@@ -132,6 +133,8 @@ class MainActivity : AppCompatActivity() {
     private var deviceList: List<UsbDeviceItem> = emptyList()
     private var installProgressPresentation = InstallProgressPresenter.idle()
     private var confirmationDialog: AlertDialog? = null
+    private var updateDialog: AlertDialog? = null
+    private var packagePanel: PackagePanel? = null
     private var imageBrowserDialog: AlertDialog? = null
     private var selectedToolTab = ToolTab.INSPECT
     private var selectedIsoSource: IsoSource? = null
@@ -216,7 +219,15 @@ class MainActivity : AppCompatActivity() {
 
         setupPartitionSchemeSpinner(savedInstanceState)
         updatePartitionSchemeGuidance()
-        refreshSecureBootStatus()
+        packagePanel = InstallerSource.attach(this)
+        if (packagePanel == null) refreshSecureBootStatus()
+        if (BuildConfig.UPDATE_ONLY) {
+            listOf(
+                R.id.button_install, R.id.spinner_partition_scheme, R.id.label_partition_scheme,
+                R.id.text_partition_scheme_help, R.id.label_reserved_space, R.id.edit_reserved_space,
+                R.id.text_reserved_space_help, R.id.tab_copy,
+            ).forEach { findViewById<View>(it).visibility = View.GONE }
+        }
         refreshLastPrepared()
 
         buttonRefresh.setOnClickListener { refreshDeviceList() }
@@ -258,7 +269,7 @@ class MainActivity : AppCompatActivity() {
         val restoredTab = savedInstanceState?.getString("selected_tool_tab")
             ?.let { name -> ToolTab.values().firstOrNull { it.name == name } }
             ?: ToolTab.INSPECT
-        selectTab(restoredTab)
+        selectTab(if (BuildConfig.UPDATE_ONLY && restoredTab == ToolTab.COPY) ToolTab.INSPECT else restoredTab)
         refreshDeviceList()
     }
 
@@ -471,6 +482,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         confirmationDialog?.dismiss()
+        updateDialog?.dismiss()
+        packagePanel?.close()
         imageBrowserDialog?.dismiss()
         scope.cancel()
         super.onDestroy()
@@ -478,6 +491,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun resetAnalysisState() {
         lastReport = null
+        updateDialog?.dismiss()
         imageBrowserDialog?.dismiss()
         textInspectResult.setText(R.string.inspect_result_placeholder)
         buttonBrowseImages.visibility = View.GONE
@@ -489,21 +503,23 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateControls() {
         val state = UsbOperationStore.state.value
-        val enabled = deviceList.isNotEmpty() && !state.busy
-        buttonInstall.isEnabled = enabled
+        val idle = !state.busy && state.localPackage.task == null
+        val enabled = deviceList.isNotEmpty() && idle
+        val ready = !BuildConfig.LOCAL_PACKAGE_ONLY || state.localPackage.ready
+        packagePanel?.render(state)
+        buttonInstall.isEnabled = enabled && ready && !BuildConfig.UPDATE_ONLY
         buttonInspect.isEnabled = enabled
-        buttonUpdate.isEnabled = enabled && lastReport?.let {
-            it.ventoyDetected && DriveNote.NEWER_THAN_BUNDLED !in it.notes
-        } == true
-        buttonRefresh.isEnabled = !state.busy
+        buttonUpdate.isEnabled = enabled && ready && canUpdateDrive(lastReport)
+        buttonRefresh.isEnabled = idle
         spinnerUsb.isEnabled = enabled
-        spinnerPartitionScheme.isEnabled = !state.busy
-        editReservedSpace.isEnabled = !state.busy
-        buttonPickIso.isEnabled = !state.busy
-        buttonPickDestination.isEnabled = !state.busy
-        checkboxVerifyReadback.isEnabled = !state.busy
-        editExpectedSha256.isEnabled = !state.busy
-        buttonStartCopy.isEnabled = !state.busy && selectedIsoSource != null && selectedIsoDestination != null
+        spinnerPartitionScheme.isEnabled = idle && !BuildConfig.UPDATE_ONLY
+        editReservedSpace.isEnabled = idle && !BuildConfig.UPDATE_ONLY
+        buttonPickIso.isEnabled = idle && !BuildConfig.UPDATE_ONLY
+        buttonPickDestination.isEnabled = idle && !BuildConfig.UPDATE_ONLY
+        checkboxVerifyReadback.isEnabled = idle && !BuildConfig.UPDATE_ONLY
+        editExpectedSha256.isEnabled = idle && !BuildConfig.UPDATE_ONLY
+        buttonStartCopy.isEnabled = idle && !BuildConfig.UPDATE_ONLY &&
+            selectedIsoSource != null && selectedIsoDestination != null
         buttonCancelCopy.visibility =
             if (state.busy && state.request?.action == UsbAction.COPY_ISO && !state.cancelRequested) {
                 View.VISIBLE
@@ -533,6 +549,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderOperation(state: UsbOperationState) {
         val request = state.request
+        if (BuildConfig.LOCAL_PACKAGE_ONLY) {
+            val local = state.localPackage
+            val support = local.support.takeIf { local.ready }
+            cachedSecureBootSupport = support
+            if (support != null) {
+                renderSecureBootSupport(support)
+            } else {
+                textSecureBootStatus.setText(when {
+                    local.task != null -> R.string.secure_boot_checking
+                    local.present -> R.string.package_status_invalid
+                    else -> R.string.secure_boot_not_imported
+                })
+            }
+        }
         val selectedKey = deviceList.getOrNull(spinnerUsb.selectedItemPosition)?.connectionKey
         if (state.busy) {
             val index = deviceList.indexOfFirst { it.connectionKey == request?.deviceKey }
@@ -540,7 +570,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (state.report != null && request?.deviceKey == selectedKey && !state.disconnected) {
             renderInspectReport(state.report)
-        } else if (state.disconnected || state.busy) {
+        } else if (state.disconnected || state.busy || (state.report == null && lastReport != null)) {
             resetAnalysisState()
         }
         val showOperation = state.busy || state.disconnected || request?.deviceKey == selectedKey || deviceList.isEmpty()
@@ -562,7 +592,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (!state.busy && state.id != 0L) refreshLastPrepared()
         updateControls()
-        if (state.awaitingConfirmation && !state.disconnected && confirmationDialog == null) {
+        if (!BuildConfig.UPDATE_ONLY && state.awaitingConfirmation && !state.disconnected && confirmationDialog == null) {
             showInstallConfirmation(state)
         } else if (!state.awaitingConfirmation) {
             confirmationDialog?.dismiss()
@@ -571,7 +601,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun onInstallClicked() {
-        if (UsbOperationStore.state.value.busy) return
+        if (BuildConfig.UPDATE_ONLY || UsbOperationStore.state.value.busy) return
+        if (!writePackageReady()) return
         val device = selectedUsbDevice() ?: return
         val reserve = selectedReserveSectors() ?: return
         beginOperation(UsbRequest(UsbAction.PREPARE, device, selectedPartitionScheme(), reserve))
@@ -583,15 +614,45 @@ class MainActivity : AppCompatActivity() {
         beginOperation(UsbRequest(UsbAction.INSPECT, device))
     }
 
+    private fun writePackageReady(): Boolean {
+        if (!BuildConfig.LOCAL_PACKAGE_ONLY || UsbOperationStore.state.value.localPackage.ready) return true
+        toast(R.string.package_required_for_write)
+        return false
+    }
+
+    private fun canUpdateDrive(report: DriveReport?): Boolean {
+        if (report == null || !report.ventoyDetected || DriveNote.NEWER_THAN_BUNDLED in report.notes) return false
+        return !BuildConfig.UPDATE_ONLY || UpdateTarget.from(report) != null
+    }
+
     private fun onUpdateClicked() {
-        if (UsbOperationStore.state.value.busy) return
+        if (UsbOperationStore.state.value.busy || !writePackageReady()) return
         val device = selectedUsbDevice() ?: return
         val report = lastReport ?: return
-        if (!report.ventoyDetected || DriveNote.NEWER_THAN_BUNDLED in report.notes) return
-        beginOperation(UsbRequest(
-            UsbAction.UPDATE, device,
-            if (report.partitionStyle == PartitionStyle.GPT) PartitionScheme.GPT else PartitionScheme.MBR,
-        ))
+        if (!canUpdateDrive(report)) return
+        if (!BuildConfig.UPDATE_ONLY) {
+            confirmUpdate(device.connectionKey, report)
+            return
+        }
+        val affirmative = if (DriveNote.UP_TO_DATE in report.notes) R.string.update_repair else R.string.update_run
+        updateDialog?.dismiss()
+        updateDialog = AlertDialog.Builder(this)
+            .setTitle(R.string.update_confirm_title)
+            .setMessage(getString(
+                R.string.update_confirm_message, device.displayName, report.ventoyVersion, report.bundledVersion,
+            ))
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(affirmative) { _, _ -> confirmUpdate(device.connectionKey, report) }
+            .show()
+    }
+
+    private fun confirmUpdate(deviceKey: String, report: DriveReport) {
+        if (UsbOperationStore.state.value.busy || lastReport !== report || !canUpdateDrive(report)) return
+        val device = deviceList.getOrNull(spinnerUsb.selectedItemPosition) ?: return
+        if (device.connectionKey != deviceKey) return
+        val scheme = if (report.partitionStyle == PartitionStyle.GPT) PartitionScheme.GPT else PartitionScheme.MBR
+        val confirmed = if (BuildConfig.UPDATE_ONLY) UpdateTarget.from(report) ?: return else null
+        beginOperation(UsbRequest(UsbAction.UPDATE, device, scheme).copy(updateTarget = confirmed))
     }
 
     private fun selectedUsbDevice(): UsbDeviceItem? {
@@ -712,6 +773,7 @@ class MainActivity : AppCompatActivity() {
     private fun showBootHelp(initialTopic: HelpTopic = HelpTopic.QUICK_START) {
         val view = View.inflate(this, R.layout.dialog_offline_help, null)
         val content = view.findViewById<TextView>(R.id.text_help_content)
+        content.setTextColor(ContextCompat.getColor(this, R.color.ventoid_text_primary))
         val quickStartButton = view.findViewById<Button>(R.id.button_help_topic_quickstart)
         val mokButton = view.findViewById<Button>(R.id.button_help_topic_mok)
         val bootButton = view.findViewById<Button>(R.id.button_help_topic_boot)
@@ -759,7 +821,9 @@ class MainActivity : AppCompatActivity() {
         if (topic != HelpTopic.QUICK_START) return body
         val trust = getString(
             R.string.help_trust_section, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE,
-            cachedSecureBootSupport?.ventoyDiskSha256 ?: getString(R.string.secure_boot_checking),
+            cachedSecureBootSupport?.ventoyDiskSha256 ?: if (BuildConfig.LOCAL_PACKAGE_ONLY) {
+                getString(R.string.secure_boot_not_imported)
+            } else getString(R.string.secure_boot_checking),
         )
         return "$body\n\n$trust"
     }

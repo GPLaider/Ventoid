@@ -1,12 +1,12 @@
 package com.ventoid.app.installer
 
 import com.ventoid.app.MemoryBlockDeviceDriver
+import com.ventoid.app.TestBootAssets
 import com.ventoid.app.usb.BlockDeviceDriver
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
 
@@ -46,9 +46,9 @@ class SampledVerifierTest {
         val corrupting = CorruptingReadDriver(backing, 128)
         assertThrows<IOException> {
             VentoyInstaller(corrupting).install(
-                bootImg = readAsset("boot/boot.img"),
-                coreImg = readAsset("boot/core.img"),
-                ventoyDiskImg = readAsset("ventoy/ventoy.disk.img"),
+                bootImg = TestBootAssets.read("boot/boot.img"),
+                coreImg = TestBootAssets.read("boot/core.img"),
+                ventoyDiskImg = TestBootAssets.read("ventoy/ventoy.disk.img"),
                 useGpt = false,
             )
         }
@@ -58,18 +58,18 @@ class SampledVerifierTest {
     fun `update fails when a sampled core sector reads back corrupted`() {
         val backing = MemoryBlockDeviceDriver(DISK_BYTES, VentoyConstants.SECTOR_SIZE)
         VentoyInstaller(backing).install(
-            bootImg = readAsset("boot/boot.img"),
-            coreImg = readAsset("boot/core.img"),
-            ventoyDiskImg = readAsset("ventoy/ventoy.disk.img"),
+            bootImg = TestBootAssets.read("boot/boot.img"),
+            coreImg = TestBootAssets.read("boot/core.img"),
+            ventoyDiskImg = TestBootAssets.read("ventoy/ventoy.disk.img"),
             useGpt = true,
         )
         // GPT update verifies core sectors 34..2040; stride index 1 -> 34 + 125 = 159.
         val corrupting = CorruptingReadDriver(backing, 159)
         assertThrows<IOException> {
             VentoyUpdater(corrupting).update(
-                bootImg = readAsset("boot/boot.img"),
-                coreImg = readAsset("boot/core.img"),
-                ventoyDiskImg = readAsset("ventoy/ventoy.disk.img"),
+                bootImg = TestBootAssets.read("boot/boot.img"),
+                coreImg = TestBootAssets.read("boot/core.img"),
+                ventoyDiskImg = TestBootAssets.read("ventoy/ventoy.disk.img"),
             )
         }
     }
@@ -85,16 +85,6 @@ class SampledVerifierTest {
                 buffer.put(0, (buffer.get(0).toInt() xor 0xFF).toByte())
             }
         }
-    }
-
-    private fun readAsset(relativePath: String): ByteArray {
-        val asset = listOf(
-            File("src/main/assets", relativePath),
-            File("app/src/main/assets", relativePath),
-            File("../app/src/main/assets", relativePath),
-        ).firstOrNull(File::isFile)
-            ?: error("Could not locate bundled asset $relativePath")
-        return asset.readBytes()
     }
 
     private companion object {

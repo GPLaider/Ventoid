@@ -1,5 +1,6 @@
 package com.ventoid.app.installer
 
+import com.ventoid.app.TestBootAssets
 import com.ventoid.app.inspect.DriveInspector
 import com.ventoid.app.inspect.PartitionStyle
 import com.ventoid.app.usb.LibusboidBlockDevice
@@ -41,9 +42,9 @@ class SparseBootUpdateTest {
         val oldBootImg = oldBootFile.readBytes()
         val oldCoreImg = oldCoreFile.readBytes()
         val oldDiskImg = oldDiskFile.readBytes()
-        val bundledBootImg = readAsset("boot/boot.img")
-        val bundledCoreImg = readAsset("boot/core.img")
-        val bundledDiskImg = readAsset("ventoy/ventoy.disk.img")
+        val bundledBootImg = TestBootAssets.read("boot/boot.img")
+        val bundledCoreImg = TestBootAssets.read("boot/core.img")
+        val bundledDiskImg = TestBootAssets.read("ventoy/ventoy.disk.img")
         val previousVersion = checkNotNull(DriveInspector.readBundledVentoyVersion(oldDiskImg)) { "previous Ventoy version unreadable" }
         val targetVersion = checkNotNull(DriveInspector.readBundledVentoyVersion(bundledDiskImg)) { "bundled Ventoy version unreadable" }
         assertTrue(DriveInspector.compareVersions(previousVersion, targetVersion) < 0, "previous assets ($previousVersion) must be older than bundled assets ($targetVersion)")
@@ -246,10 +247,6 @@ class SparseBootUpdateTest {
         require(sectors > 0L && sectors <= 0xFFFF_FFFFL) { "VENTOID_TEST_SECTORS must fit the MBR 32-bit sector range, got $sectors" }
         return sectors
     }
-    private fun readAsset(relativePath: String): ByteArray =
-        listOf("src/main/assets", "app/src/main/assets", "../app/src/main/assets")
-            .map { File(it, relativePath) }.firstOrNull(File::isFile)?.readBytes()
-            ?: error("Could not locate bundled asset $relativePath")
     private data class Marker(val startSector: Long, val bytes: ByteArray)
     private data class Session<T>(val result: T, val pipe: FakeUsbStoragePipe)
     private companion object {

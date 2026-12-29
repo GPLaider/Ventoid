@@ -208,4 +208,11 @@
     <string name="last_prepared_summary">마지막 준비: Ventoy %1$s · %2$s · %3$s</string>
     <string name="diagnostics_error_code_line">오류 코드: %1$s</string>
     <string name="diagnostics_compat_template">호환성 보고서 템플릿 (문제를 공유할 때 복사하세요):\nPC 모델:\nBIOS 또는 UEFI 펌웨어와 버전:\nSecure Boot (켜짐/꺼짐) 및 MOK 결과:\nUSB 드라이브와 OTG 어댑터:\nVentoid 버전:\n테스트한 ISO (이름과 출처):\n부팅 모드 (UEFI/CSM)와 시도한 Ventoy 단축키:\n결과 (발생한 일과 오류 메시지):</string>
+
+    <string name="secure_boot_not_imported">Ventoy EFI 파일을 확인하려면 Ventoy 1.1.19 패키지를 가져오세요.</string>
+    <string name="package_status_invalid">가져온 Ventoy 패키지를 검증하지 못했습니다. 공식 패키지를 다시 가져오거나 삭제하세요.</string>
+    <string name="package_required_for_write">USB 드라이브를 준비하거나 업데이트하기 전에 공식 Ventoy 1.1.19 패키지를 가져와 검증하세요.</string>
+    <string name="update_confirm_title">이 Ventoy 드라이브를 업데이트할까요?</string>
+    <string name="update_confirm_message">장치: %1$s\n설치된 Ventoy: %2$s\n앱에 포함된 Ventoy: %3$s\n\n드라이브의 Ventoy 부팅 파일을 씁니다. 중요한 데이터는 먼저 백업하세요. 데이터 파티션은 일반적으로 유지됩니다. 취소하면 아무것도 쓰지 않습니다.</string>
+    <string name="update_only_unsupported">이 업데이트 전용 빌드는 드라이브 설치나 지우기를 지원하지 않습니다. 드라이브에 아무것도 쓰지 않았습니다.</string>
 </resources>

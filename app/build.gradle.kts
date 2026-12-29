@@ -19,6 +19,11 @@ val qemuImageUpdatedGptPath = providers.gradleProperty("ventoidQemuImageUpdatedG
 val isoQaImagePath = providers.gradleProperty("ventoidIsoQaImage")
 val qemuPreviousAssetsPath = providers.gradleProperty("ventoidPreviousAssets")
 
+// The recovered trials are separate debug applications and never sign a release.
+val localPackageOnly = providers.gradleProperty("ventoidLocalPackage").orNull?.toBooleanStrict() ?: false
+val updateOnly = providers.gradleProperty("ventoidUpdateOnly").orNull?.toBooleanStrict() ?: false
+require(!(localPackageOnly && updateOnly)) { "Choose just one Ventoid trial mode" }
+
 android {
     namespace = "com.ventoid.app"
     compileSdk = 35
@@ -29,6 +34,8 @@ android {
         targetSdk = 35
         versionCode = 24
         versionName = "1.1.2"
+        buildConfigField("boolean", "LOCAL_PACKAGE_ONLY", localPackageOnly.toString())
+        buildConfigField("boolean", "UPDATE_ONLY", updateOnly.toString())
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
@@ -48,6 +55,15 @@ android {
         }
     }
     buildTypes {
+        debug {
+            if (localPackageOnly) {
+                applicationIdSuffix = ".localpackage"
+                versionNameSuffix = "-local-package"
+            } else if (updateOnly) {
+                applicationIdSuffix = ".updatetrial"
+                versionNameSuffix = "-update-test"
+            }
+        }
         release {
             isMinifyEnabled = false
             if (signingConfigs.findByName("release") != null) {
@@ -78,6 +94,15 @@ android {
             it.useJUnitPlatform()
             // Install tests keep a disk and EFI image alive together.
             it.maxHeapSize = "1g"
+            // External QA fixtures change the set of exercised paths.
+            it.inputs.dir("src/main/assets")
+            for (variable in listOf("VENTOID_TEST_ARCHIVE", "VENTOID_TEST_RAW_EFI")) {
+                val path = providers.environmentVariable(variable).orNull
+                if (!path.isNullOrBlank()) it.inputs.file(path).withPropertyName(variable)
+            }
+            for (variable in listOf("VENTOID_TEST_SECTORS", "VENTOID_TEST_SYNTHETIC")) {
+                it.inputs.property(variable, providers.environmentVariable(variable).orElse(""))
+            }
             if (qemuImagePath.isPresent) {
                 it.systemProperty("ventoid.qemu.image", qemuImagePath.get())
             }
@@ -100,12 +125,44 @@ android {
     }
 }
 
+// Compile the importer only for the local trial and the host archive tests.
+android.sourceSets.getByName("main").java.srcDir(if (localPackageOnly) "src/localPackage/java" else "src/bundled/java")
+android.sourceSets.getByName(if (localPackageOnly) "main" else "test").java.srcDir("src/archive/java")
+
+if (localPackageOnly || updateOnly) {
+    androidComponents.beforeVariants(androidComponents.selector().withBuildType("release")) {
+        it.enable = false
+    }
+    val trial = if (localPackageOnly) "localPackage" else "updateTrial"
+    android.sourceSets.getByName("debug").res.srcDir("src/$trial/res")
+    android.sourceSets.getByName("androidTest").java.setSrcDirs(listOf("src/$trial/androidTest/java"))
+}
+
+if (localPackageOnly) {
+    val licenseDir = layout.buildDirectory.dir("generated/localPackage/assets")
+    val copyPackageNotices by tasks.registering(Sync::class) {
+        from("src/main/assets") { include("licenses/**") }
+        into(licenseDir)
+    }
+    android.sourceSets.getByName("main").assets.setSrcDirs(listOf(licenseDir, "src/localPackage/assets"))
+    tasks.named("preBuild") { dependsOn(copyPackageNotices) }
+}
+
+// Keep one strict dependency lock across all three builds, including the host tests.
+val archiveCodec by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
 dependencies {
     implementation(libs.appcompat)
     implementation(libs.core.ktx)
     implementation(libs.kotlin.stdlib.jdk8)
     implementation(libs.kotlinx.coroutines.android)
     implementation(project(":libusboid-android"))
+
+    archiveCodec(libs.xz)
+    if (localPackageOnly) implementation(files(archiveCodec)) else testImplementation(files(archiveCodec))
 
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.test.core)

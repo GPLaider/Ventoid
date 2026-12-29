@@ -1,6 +1,8 @@
 package com.ventoid.app.install
 
 import android.content.Context
+import com.ventoid.app.BuildConfig
+import com.ventoid.app.installer.UpdateTarget
 import com.ventoid.app.installer.VentoyInstaller
 import com.ventoid.app.installer.VentoyUpdateResult
 import com.ventoid.app.installer.VentoyUpdater
@@ -21,10 +23,11 @@ class VentoyInstallCoordinator(
         isConnected: () -> Boolean = { true },
         onProgress: (InstallProgress) -> Unit,
     ) {
+        check(!BuildConfig.UPDATE_ONLY) { "Fresh installation is disabled in this build" }
         onProgress(InstallProgress.Log(InstallMessage.Starting))
 
         try {
-            val assets = InstallerAssets.load(context.assets)
+            val assets = InstallerAssets.load(context)
             if (assets.secureBootSupport.supported) {
                 onProgress(InstallProgress.Log(InstallMessage.SecureBootVerified))
             } else {
@@ -74,13 +77,15 @@ class VentoyInstallCoordinator(
      */
     suspend fun update(
         device: UsbDeviceItem,
+        confirmedTarget: UpdateTarget? = null,
         isConnected: () -> Boolean = { true },
         onProgress: (InstallProgress) -> Unit,
     ): VentoyUpdateResult {
+        check(!BuildConfig.UPDATE_ONLY || confirmedTarget != null) { "Update confirmation is required" }
         onProgress(InstallProgress.Log(InstallMessage.UpdateStarting))
 
         try {
-            val assets = InstallerAssets.load(context.assets)
+            val assets = InstallerAssets.load(context)
             if (assets.secureBootSupport.supported) {
                 onProgress(InstallProgress.Log(InstallMessage.SecureBootVerified))
             } else {
@@ -88,7 +93,9 @@ class VentoyInstallCoordinator(
             }
             val result = UsbMassStorageHelper.openBlockDevice(context, device).use { session ->
                 checkedCapacityBytes(session.blockDevice.blocks, session.blockDevice.blockSize)
-                val updateResult = VentoyUpdater(ConnectedBlockDevice(session.blockDevice, isConnected)).update(
+                val updateResult = VentoyUpdater(
+                    ConnectedBlockDevice(session.blockDevice, isConnected), confirmedTarget,
+                ).update(
                     bootImg = assets.bootImg,
                     coreImg = assets.coreImg,
                     ventoyDiskImg = assets.ventoyDiskImg,

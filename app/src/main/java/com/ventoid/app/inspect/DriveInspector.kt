@@ -74,13 +74,13 @@ class DriveInspector(
     private val blockDevice: BlockDeviceDriver,
 ) {
     @Throws(IOException::class)
-    fun inspect(bundledVentoyImage: ByteArray): DriveReport {
+    fun inspect(bundledVentoyImage: ByteArray?): DriveReport {
         val blockSize = blockDevice.blockSize
         val capacityBytes = blockDevice.blocks * blockSize.toLong()
         val gptRecommended = isGptRecommended(capacityBytes)
         val notes = linkedSetOf<DriveNote>()
         if (gptRecommended) notes += DriveNote.GPT_RECOMMENDED_OVER_2TB
-        val bundledVersion = readBundledVentoyVersion(bundledVentoyImage)
+        val bundledVersion = bundledVentoyImage?.let(::readBundledVentoyVersion)
 
         val source = BlockDeviceSectorSource(blockDevice)
         val sector0 = source.readSectors(0, 1)

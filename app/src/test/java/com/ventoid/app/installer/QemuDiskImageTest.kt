@@ -1,6 +1,7 @@
 package com.ventoid.app.installer
 
 import com.ventoid.app.MemoryBlockDeviceDriver
+import com.ventoid.app.TestBootAssets
 import com.ventoid.app.inspect.DriveInspector
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertArrayEquals
@@ -12,15 +13,16 @@ import java.io.File
 class QemuDiskImageTest {
 
     @Test
-    fun `create bootable disk image from bundled assets`() {
+    fun `create bootable disk image from test assets`() {
         val outputPath = System.getProperty("ventoid.qemu.image", "") ?: ""
         assumeTrue(outputPath.isNotBlank(), "Set -PventoidQemuImage to generate the QEMU disk image")
+        TestBootAssets.requireBootableAssets()
 
         val driver = MemoryBlockDeviceDriver(64L * 1024 * 1024, VentoyConstants.SECTOR_SIZE)
         VentoyInstaller(driver).install(
-            bootImg = readAsset("boot/boot.img"),
-            coreImg = readAsset("boot/core.img"),
-            ventoyDiskImg = readAsset("ventoy/ventoy.disk.img"),
+            bootImg = TestBootAssets.read("boot/boot.img"),
+            coreImg = TestBootAssets.read("boot/core.img"),
+            ventoyDiskImg = TestBootAssets.read("ventoy/ventoy.disk.img"),
             useGpt = false,
         )
 
@@ -36,15 +38,16 @@ class QemuDiskImageTest {
     }
 
     @Test
-    fun `create bootable GPT disk image from bundled assets`() {
+    fun `create bootable GPT disk image from test assets`() {
         val outputPath = System.getProperty("ventoid.qemu.image.gpt", "") ?: ""
         assumeTrue(outputPath.isNotBlank(), "Set -PventoidQemuImageGpt to generate the GPT QEMU disk image")
+        TestBootAssets.requireBootableAssets()
 
         val driver = MemoryBlockDeviceDriver(64L * 1024 * 1024, VentoyConstants.SECTOR_SIZE)
         VentoyInstaller(driver).install(
-            bootImg = readAsset("boot/boot.img"),
-            coreImg = readAsset("boot/core.img"),
-            ventoyDiskImg = readAsset("ventoy/ventoy.disk.img"),
+            bootImg = TestBootAssets.read("boot/boot.img"),
+            coreImg = TestBootAssets.read("boot/core.img"),
+            ventoyDiskImg = TestBootAssets.read("ventoy/ventoy.disk.img"),
             useGpt = true,
         )
 
@@ -69,29 +72,20 @@ class QemuDiskImageTest {
         )
     }
 
-    private fun readAsset(relativePath: String): ByteArray {
-        val asset = listOf(
-            File("src/main/assets", relativePath),
-            File("app/src/main/assets", relativePath),
-            File("../app/src/main/assets", relativePath),
-        ).firstOrNull(File::isFile)
-            ?: error("Could not locate bundled asset $relativePath")
-        return asset.readBytes()
-    }
-
     @Test
-    fun `create updated MBR disk image from bundled assets`() {
+    fun `create updated MBR disk image from test assets`() {
         val outputPath = System.getProperty("ventoid.qemu.image.updated", "") ?: ""
         assumeTrue(outputPath.isNotBlank(), "Set -PventoidQemuImageUpdated to generate the updated QEMU disk image")
+        TestBootAssets.requireBootableAssets()
 
-        val bundled = readAsset("ventoy/ventoy.disk.img")
+        val ventoyImage = TestBootAssets.read("ventoy/ventoy.disk.img")
         val driver = MemoryBlockDeviceDriver(64L * 1024 * 1024, VentoyConstants.SECTOR_SIZE)
-        val previousVersion = installPreviousVersion(driver, useGpt = false, bundled)
+        val previousVersion = installPreviousVersion(driver, useGpt = false, ventoyImage)
         val marker = writeDataMarker(driver)
         val result = VentoyUpdater(driver).update(
-            bootImg = readAsset("boot/boot.img"),
-            coreImg = readAsset("boot/core.img"),
-            ventoyDiskImg = bundled,
+            bootImg = TestBootAssets.read("boot/boot.img"),
+            coreImg = TestBootAssets.read("boot/core.img"),
+            ventoyDiskImg = ventoyImage,
         )
 
         val output = File(outputPath).absoluteFile
@@ -99,7 +93,7 @@ class QemuDiskImageTest {
         output.writeBytes(driver.backingBuffer)
 
         assertEquals(64L * 1024 * 1024, output.length())
-        assertEquals(DriveInspector.readBundledVentoyVersion(bundled), result.installedVersion)
+        assertEquals(DriveInspector.readBundledVentoyVersion(ventoyImage), result.installedVersion)
         assertEquals(previousVersion, result.previousVersion)
         assertArrayEquals(marker, driver.backingBuffer.copyOfRange(DATA_MARKER_OFFSET, DATA_MARKER_OFFSET + marker.size))
         assertEquals(VentoyConstants.MBR_SIGNATURE_55, driver.backingBuffer[510])
@@ -108,22 +102,23 @@ class QemuDiskImageTest {
     }
 
     @Test
-    fun `create updated GPT disk image from bundled assets`() {
+    fun `create updated GPT disk image from test assets`() {
         val outputPath = System.getProperty("ventoid.qemu.image.updated.gpt", "") ?: ""
         assumeTrue(outputPath.isNotBlank(), "Set -PventoidQemuImageUpdatedGpt to generate the updated GPT QEMU disk image")
+        TestBootAssets.requireBootableAssets()
 
-        val bundled = readAsset("ventoy/ventoy.disk.img")
+        val ventoyImage = TestBootAssets.read("ventoy/ventoy.disk.img")
         val driver = MemoryBlockDeviceDriver(64L * 1024 * 1024, VentoyConstants.SECTOR_SIZE)
-        val previousVersion = installPreviousVersion(driver, useGpt = true, bundled)
+        val previousVersion = installPreviousVersion(driver, useGpt = true, ventoyImage)
         val marker = writeDataMarker(driver)
         // Simulate a disk written before the GPT legacy-BIOS boot fix.
         driver.backingBuffer[VentoyConstants.BOOT_IMG_KERNEL_SECTOR_OFFSET] = 1
         driver.backingBuffer[34 * 512 + VentoyConstants.CORE_IMG_BLOCKLIST_OFFSET] = 1
 
         val result = VentoyUpdater(driver).update(
-            bootImg = readAsset("boot/boot.img"),
-            coreImg = readAsset("boot/core.img"),
-            ventoyDiskImg = bundled,
+            bootImg = TestBootAssets.read("boot/boot.img"),
+            coreImg = TestBootAssets.read("boot/core.img"),
+            ventoyDiskImg = ventoyImage,
         )
 
         val output = File(outputPath).absoluteFile
@@ -131,7 +126,7 @@ class QemuDiskImageTest {
         output.writeBytes(driver.backingBuffer)
 
         assertEquals(64L * 1024 * 1024, output.length())
-        assertEquals(DriveInspector.readBundledVentoyVersion(bundled), result.installedVersion)
+        assertEquals(DriveInspector.readBundledVentoyVersion(ventoyImage), result.installedVersion)
         assertEquals(previousVersion, result.previousVersion)
         assertArrayEquals(marker, driver.backingBuffer.copyOfRange(DATA_MARKER_OFFSET, DATA_MARKER_OFFSET + marker.size))
         assertEquals(
@@ -147,26 +142,26 @@ class QemuDiskImageTest {
     private fun installPreviousVersion(
         driver: MemoryBlockDeviceDriver,
         useGpt: Boolean,
-        bundled: ByteArray,
+        ventoyImage: ByteArray,
     ): String {
         val previousAssets = System.getProperty("ventoid.qemu.previous.assets", "").orEmpty()
         val previousImage = if (previousAssets.isBlank()) {
-            patchedOlderImage(bundled)
+            patchedOlderImage(ventoyImage)
         } else {
             File(previousAssets, "ventoy.disk.img").readBytes()
         }
         val previousVersion = DriveInspector.readBundledVentoyVersion(previousImage)
             ?: error("previous Ventoy version unreadable")
-        val targetVersion = DriveInspector.readBundledVentoyVersion(bundled)
-            ?: error("bundled version unreadable")
+        val targetVersion = DriveInspector.readBundledVentoyVersion(ventoyImage)
+            ?: error("test Ventoy version unreadable")
         assertTrue(DriveInspector.compareVersions(previousVersion, targetVersion) < 0)
         VentoyInstaller(driver).install(
-            bootImg = if (previousAssets.isBlank()) readAsset("boot/boot.img") else File(previousAssets, "boot.img").readBytes(),
-            coreImg = if (previousAssets.isBlank()) readAsset("boot/core.img") else File(previousAssets, "core.img").readBytes(),
+            bootImg = if (previousAssets.isBlank()) TestBootAssets.read("boot/boot.img") else File(previousAssets, "boot.img").readBytes(),
+            coreImg = if (previousAssets.isBlank()) TestBootAssets.read("boot/core.img") else File(previousAssets, "core.img").readBytes(),
             ventoyDiskImg = previousImage,
             useGpt = useGpt,
         )
-        assertEquals(previousVersion, DriveInspector(driver).inspect(bundled).ventoyVersion)
+        assertEquals(previousVersion, DriveInspector(driver).inspect(ventoyImage).ventoyVersion)
         return previousVersion
     }
 
@@ -176,14 +171,14 @@ class QemuDiskImageTest {
         return marker
     }
 
-    private fun patchedOlderImage(bundled: ByteArray): ByteArray {
-        val bundledVersion = DriveInspector.readBundledVentoyVersion(bundled)
-            ?: error("bundled version unreadable")
-        val image = bundled.copyOf()
-        val needle = "set VENTOY_VERSION=\"$bundledVersion\"".toByteArray(Charsets.US_ASCII)
-        val replacement = "set VENTOY_VERSION=\"${olderVersionString(bundledVersion)}\"".toByteArray(Charsets.US_ASCII)
+    private fun patchedOlderImage(ventoyImage: ByteArray): ByteArray {
+        val currentVersion = DriveInspector.readBundledVentoyVersion(ventoyImage)
+            ?: error("test Ventoy version unreadable")
+        val image = ventoyImage.copyOf()
+        val needle = "set VENTOY_VERSION=\"$currentVersion\"".toByteArray(Charsets.US_ASCII)
+        val replacement = "set VENTOY_VERSION=\"${olderVersionString(currentVersion)}\"".toByteArray(Charsets.US_ASCII)
         val index = indexOf(image, needle)
-        require(index >= 0) { "version line not found in bundled image" }
+        require(index >= 0) { "version line not found in test image" }
         System.arraycopy(replacement, 0, image, index, replacement.size)
         return image
     }

@@ -20,6 +20,7 @@ import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import com.ventoid.app.BuildConfig
 import com.ventoid.app.InstallProgressPresenter
 import com.ventoid.app.MainActivity
 import com.ventoid.app.R
@@ -212,6 +213,13 @@ class UsbOperationService : Service() {
             if (activeId == null) stopSelfResult(startId)
             return START_NOT_STICKY
         }
+        if (BuildConfig.UPDATE_ONLY && request.action != UsbAction.INSPECT &&
+            (request.action != UsbAction.UPDATE || request.updateTarget == null)
+        ) {
+            UsbOperationStore.finish(id, StatusText(R.string.update_only_unsupported), failed = true)
+            stopSelfResult(startId)
+            return START_NOT_STICKY
+        }
         activeId = id
         try {
             val foregroundType = if (Build.VERSION.SDK_INT >= 29) {
@@ -279,7 +287,8 @@ class UsbOperationService : Service() {
                                     )
                                 } else {
                                     coordinator.update(
-                                        device = device, isConnected = { UsbOperationStore.isConnected(id) },
+                                        device = device, confirmedTarget = request.updateTarget,
+                                        isConnected = { UsbOperationStore.isConnected(id) },
                                         onProgress = progress,
                                     )
                                 }
@@ -431,12 +440,17 @@ class UsbOperationService : Service() {
     }
 
     private fun inspect(id: Long, request: UsbRequest): DriveReport {
-        val assets = InstallerAssets.load(applicationContext.assets)
+        val image = if (BuildConfig.LOCAL_PACKAGE_ONLY && request.action == UsbAction.INSPECT) {
+            // A drive can be inspected before importing, or after a cache verification failure.
+            runCatching { InstallerAssets.load(applicationContext).ventoyDiskImg }.getOrNull()
+        } else {
+            InstallerAssets.load(applicationContext).ventoyDiskImg
+        }
         val session = UsbMassStorageHelper.openBlockDevice(applicationContext, ensureDevicePresent(id, request))
         try {
             checkedCapacityBytes(session.blockDevice.blocks, session.blockDevice.blockSize)
             val report = DriveInspector(ConnectedBlockDevice(session.blockDevice) { UsbOperationStore.isConnected(id) })
-                .inspect(assets.ventoyDiskImg)
+                .inspect(image)
             VentoidFileLogger.log("Analysis: capacity=${report.capacityBytes}, style=${report.partitionStyle}, version=${report.ventoyVersion}, notes=${report.notes}")
             return report
         } finally {

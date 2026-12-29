@@ -1,5 +1,6 @@
 package com.ventoid.app.installer
 
+import com.ventoid.app.TestBootAssets
 import com.ventoid.app.usb.ConnectedBlockDevice
 import com.ventoid.app.usb.LibusboidBlockDevice
 import io.github.gplaider.libusboid.FakeUsbStoragePipe
@@ -8,7 +9,6 @@ import io.github.gplaider.libusboid.ScsiBlockDevice
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
 
@@ -16,9 +16,9 @@ class VentoyUsbIntegrationTest {
 
     @Test
     fun `fresh MBR and GPT installs keep exact EFI bytes and updates preserve data`() {
-        val boot = readAsset("boot/boot.img")
-        val core = readAsset("boot/core.img")
-        val image = readAsset("ventoy/ventoy.disk.img")
+        val boot = TestBootAssets.read("boot/boot.img")
+        val core = TestBootAssets.read("boot/core.img")
+        val image = TestBootAssets.read("ventoy/ventoy.disk.img")
         for (useGpt in booleanArrayOf(false, true)) {
             val pipe = fakePipe()
             ScsiBlockDevice(pipe).use { disk ->
@@ -104,9 +104,9 @@ class VentoyUsbIntegrationTest {
             }
             assertThrows<IOException> {
                 VentoyInstaller(device).install(
-                    readAsset("boot/boot.img"),
-                    readAsset("boot/core.img"),
-                    readAsset("ventoy/ventoy.disk.img"),
+                    TestBootAssets.read("boot/boot.img"),
+                    TestBootAssets.read("boot/core.img"),
+                    TestBootAssets.read("ventoy/ventoy.disk.img"),
                 )
             }
             assertTrue(corrupted)
@@ -125,9 +125,9 @@ class VentoyUsbIntegrationTest {
             var ticks = 0
             val error = assertThrows<IOException> {
                 VentoyInstaller(device).install(
-                    readAsset("boot/boot.img"),
-                    readAsset("boot/core.img"),
-                    readAsset("ventoy/ventoy.disk.img"),
+                    TestBootAssets.read("boot/boot.img"),
+                    TestBootAssets.read("boot/core.img"),
+                    TestBootAssets.read("ventoy/ventoy.disk.img"),
                     progress = { step, current, _ ->
                         if (step == "ventoy" && current > 0) {
                             ticks++
@@ -160,16 +160,6 @@ class VentoyUsbIntegrationTest {
             System.arraycopy(pipe.getBlock(start + i.toLong()), 0, out, i * VentoyConstants.SECTOR_SIZE, VentoyConstants.SECTOR_SIZE)
         }
         return out
-    }
-
-    private fun readAsset(relativePath: String): ByteArray {
-        val asset = listOf(
-            File("src/main/assets", relativePath),
-            File("app/src/main/assets", relativePath),
-            File("../app/src/main/assets", relativePath),
-        ).firstOrNull(File::isFile)
-            ?: error("Could not locate bundled asset $relativePath")
-        return asset.readBytes()
     }
 
     private companion object {

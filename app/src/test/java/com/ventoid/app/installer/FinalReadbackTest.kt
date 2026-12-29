@@ -1,8 +1,8 @@
 package com.ventoid.app.installer
 
 import com.ventoid.app.MemoryBlockDeviceDriver
+import com.ventoid.app.TestBootAssets
 import com.ventoid.app.usb.BlockDeviceDriver
-import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
 import org.junit.jupiter.api.Assertions.*
@@ -116,13 +116,9 @@ class FinalReadbackTest {
     private companion object {
         const val DISK_BYTES = 64L * 1024 * 1024
         const val MEMORY_DISK_BYTES = 8L * 1024 * 1024
-        val boot by lazy { readAsset("boot/boot.img") }
-        val core by lazy { readAsset("boot/core.img") }
-        val ventoy by lazy { readAsset("ventoy/ventoy.disk.img") }
+        val boot by lazy { TestBootAssets.read("boot/boot.img") }
+        val core by lazy { TestBootAssets.read("boot/core.img") }
+        val ventoy by lazy { TestBootAssets.read("ventoy/ventoy.disk.img") }
         fun disk() = MemoryBlockDeviceDriver(DISK_BYTES, 512)
-        fun readAsset(path: String): ByteArray =
-            listOf("src/main/assets", "app/src/main/assets", "../app/src/main/assets")
-                .map { File(it, path) }.firstOrNull(File::isFile)?.readBytes()
-                ?: error("Could not locate bundled asset $path")
     }
 }

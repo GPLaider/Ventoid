@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ventoid 更新測試</string>
+    <string name="hero_subtitle">Android USB 寫入工具</string>
+    <string name="install_warning">僅限更新的測試版本：請先備份重要資料，分析磁碟機，然後僅更新現有的 Ventoy 磁碟機。此版本不提供全新安裝。</string>
+    <string name="hero_title">Ventoid 更新測試</string>
+    <string name="help_body">僅限更新的測試版本：請先備份重要資料，分析磁碟機，然後僅更新現有的 Ventoy 磁碟機。此版本不提供全新安裝。\n\n2. 複製 ISO 檔案\n準備完成後，必要時請重新連接磁碟機。使用「檔案」應用程式或其他檔案管理員，將 ISO 複製到容量較大的 exFAT 分割區，而不是 VTOYEFI。Ventoid 不會下載 ISO。\n\n3. 啟動電腦\n開啟電腦的開機選單並選擇 USB 磁碟機，再於 Ventoy 選單中選擇 ISO。MBR 支援傳統 BIOS 與 UEFI；GPT 同樣有 BIOS 開機路徑，但韌體的支援程度不一。\n\n4. Secure Boot 與 MOK 註冊\n部分啟用 Secure Boot 的電腦在首次開機時會顯示驗證錯誤或 MokManager。對於內建的 Ventoy 開機鏈，請選擇 Enroll key from disk，開啟 VTOYEFI 分割區，並選取 ENROLL_THIS_KEY_IN_MOKMANAGER.cer。檢查並確認憑證後重新開機。選單文字可能不同。請只註冊你信任的金鑰。\n\n5. 發生問題時\n請嘗試其他 OTG 轉接器或有外接電源的集線器。中斷連線後請重新分析磁碟機。開啟「診斷」即可檢查並分享最近的記錄。成功完成準備，並不保證所有 ISO 與韌體都能開機。</string>
+</resources>

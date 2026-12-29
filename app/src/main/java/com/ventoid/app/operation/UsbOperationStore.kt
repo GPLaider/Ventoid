@@ -1,12 +1,14 @@
 package com.ventoid.app.operation
 
 import android.content.Context
+import com.ventoid.app.BuildConfig
 import com.ventoid.app.InstallProgressPresentation
 import com.ventoid.app.InstallProgressPresenter
 import com.ventoid.app.R
 import com.ventoid.app.copy.IsoCopyJob
 import com.ventoid.app.copy.IsoCopyResult
 import com.ventoid.app.install.PartitionScheme
+import com.ventoid.app.installer.UpdateTarget
 import com.ventoid.app.inspect.DriveInspector
 import com.ventoid.app.inspect.DriveReport
 import com.ventoid.app.usb.UsbDeviceItem
@@ -26,6 +28,7 @@ internal data class UsbRequest(
     val reserveSectors: Long = 0L,
     val expectedCapacity: Long? = null,
     val isoCopy: IsoCopyJob? = null,
+    val updateTarget: UpdateTarget? = null,
 ) {
     val deviceKey: String get() = device.connectionKey
 
@@ -54,21 +57,66 @@ internal data class UsbOperationState(
     val autoSwitchedToGpt: Boolean = false,
     val showPostInstallActions: Boolean = false,
     val lastErrorCode: ErrorCode? = null,
+    val localPackage: PackageState = PackageState(),
 )
 
 /** Process-local state survives Activity recreation. Requests are deliberately never persisted/replayed. */
-internal object UsbOperationStore {
+internal object UsbOperationStore : UsbOperationQueue(
+    updateOnly = BuildConfig.UPDATE_ONLY,
+    localPackageOnly = BuildConfig.LOCAL_PACKAGE_ONLY,
+)
+
+internal open class UsbOperationQueue(
+    private val updateOnly: Boolean = false,
+    private val localPackageOnly: Boolean = false,
+) {
     private val gate = OperationGate()
     private val mutableState = MutableStateFlow(UsbOperationState())
     val state = mutableState.asStateFlow()
+
+    // Package replacement and USB reservations must be mutually exclusive, including
+    // the permission and confirmation windows between service invocations.
+    @Synchronized
+    fun beginPackageTask(task: PackageTask): Boolean {
+        val current = mutableState.value
+        if (!localPackageOnly || current.busy || current.localPackage.task != null) return false
+        mutableState.value = current.copy(
+            report = if (task == PackageTask.CHECK) current.report else null,
+            localPackage = current.localPackage.copy(task = task, notice = null),
+        )
+        return true
+    }
+
+    @Synchronized
+    fun finishPackageTask(result: PackageState) {
+        val current = mutableState.value
+        if (current.localPackage.task == null) return
+        mutableState.value = current.copy(localPackage = result)
+    }
 
     @Synchronized
     fun reserve(request: UsbRequest): Long? {
         // INSTALL can only be produced by confirming a completed capacity probe.
         if (request.action == UsbAction.INSTALL) return null
+        if (updateOnly) {
+            when (request.action) {
+                UsbAction.INSPECT -> Unit
+                UsbAction.UPDATE -> {
+                    val current = mutableState.value
+                    val inspected = current.report?.let(UpdateTarget::from) ?: return null
+                    if (current.request?.deviceKey != request.deviceKey || inspected != request.updateTarget) return null
+                }
+                else -> return null
+            }
+        }
+        val local = mutableState.value.localPackage
+        if (local.task != null) return null
+        if (localPackageOnly && !local.ready &&
+            (request.action == UsbAction.PREPARE || request.action == UsbAction.UPDATE)
+        ) return null
         val id = gate.reserve() ?: return null
         mutableState.value = UsbOperationState(
-            id = id, request = request, busy = true, waitingPermission = true,
+            id = id, request = request, busy = true, waitingPermission = true, localPackage = local,
             text = StatusText(R.string.operation_waiting_permission),
         )
         return id

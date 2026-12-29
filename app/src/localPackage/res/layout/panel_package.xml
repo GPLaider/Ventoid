@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/panel_package"
+    style="@style/VentoidPanel"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="@dimen/ventoid_space_standard">
+
+    <TextView
+        style="@style/VentoidText.SectionTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/package_title" />
+
+    <TextView
+        android:id="@+id/text_package_status"
+        style="@style/VentoidReadOnlyField"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/ventoid_space_small"
+        android:accessibilityLiveRegion="polite"
+        android:text="@string/package_status_checking" />
+
+    <TextView
+        android:id="@+id/text_package_explanation"
+        style="@style/VentoidText.Supporting"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/ventoid_space_small"
+        android:text="@string/package_explanation" />
+
+    <TextView
+        android:id="@+id/text_package_notice"
+        style="@style/VentoidText.Supporting"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/ventoid_space_small"
+        android:accessibilityLiveRegion="polite"
+        android:textColor="@color/ventoid_warning"
+        android:visibility="gone" />
+
+    <Button
+        android:id="@+id/button_import_package"
+        style="@style/VentoidButton.Secondary"
+        android:layout_width="match_parent"
+        android:layout_marginTop="@dimen/ventoid_space_compact"
+        android:text="@string/package_import_button" />
+
+    <Button
+        android:id="@+id/button_remove_package"
+        style="@style/VentoidButton.Secondary"
+        android:layout_width="match_parent"
+        android:layout_marginTop="@dimen/ventoid_space_small"
+        android:text="@string/package_remove_button"
+        android:visibility="gone" />
+
+    <Button
+        android:id="@+id/button_package_source"
+        style="@style/VentoidButton.Secondary"
+        android:layout_width="match_parent"
+        android:layout_marginTop="@dimen/ventoid_space_small"
+        android:text="@string/package_source_button" />
+</LinearLayout>

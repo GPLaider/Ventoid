@@ -1,6 +1,7 @@
 package com.ventoid.app.inspect
 
 import com.ventoid.app.MemoryBlockDeviceDriver
+import com.ventoid.app.TestBootAssets
 import com.ventoid.app.installer.ExFatFormatter
 import com.ventoid.app.installer.VentoyConstants
 import com.ventoid.app.installer.VentoyInstaller
@@ -9,7 +10,6 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import java.io.File
 
 /**
  * Covers the read-only exFAT listing behind the Inspect tab: a freshly prepared
@@ -18,14 +18,14 @@ import java.io.File
  */
 class DriveInspectorDataPartitionTest {
 
-    private val bundledImage: ByteArray by lazy { readAsset("ventoy/ventoy.disk.img") }
+    private val ventoyImage: ByteArray by lazy { TestBootAssets.read("ventoy/ventoy.disk.img") }
 
     @Test
     fun `reports empty data partition after a fresh install`() {
         val driver = installToMemoryDisk()
         val layout = VentoyInstaller(driver).calculateLayout(DISK_SECTORS, useGpt = false)
 
-        val report = DriveInspector(driver).inspect(bundledImage)
+        val report = DriveInspector(driver).inspect(ventoyImage)
         val info = report.dataPartition
 
         assertNotNull(info)
@@ -45,7 +45,7 @@ class DriveInspectorDataPartitionTest {
         val layout = VentoyInstaller(driver).calculateLayout(DISK_SECTORS, useGpt = false)
         val spc = ExFatFormatter.sectorsPerCluster(layout.part1SectorCount)
         val volumeLayout = ExFatFormatter.computeVolumeLayout(layout.part1SectorCount, spc)
-        val baseline = DriveInspector(driver).inspect(bundledImage).dataPartition!!
+        val baseline = DriveInspector(driver).inspect(ventoyImage).dataPartition!!
 
         val part1ByteOffset = layout.part1StartSector * VentoyConstants.SECTOR_SIZE
         fun clusterOffset(cluster: Long): Long {
@@ -83,7 +83,7 @@ class DriveInspectorDataPartitionTest {
         val nested = entrySet("ubuntu.iso", isDirectory = false, firstCluster = 0, sizeBytes = 4_000_000_000L)
         System.arraycopy(nested, 0, driver.backingBuffer, clusterOffset(directoryCluster).toInt(), nested.size)
 
-        val report = DriveInspector(driver).inspect(bundledImage)
+        val report = DriveInspector(driver).inspect(ventoyImage)
         val info = report.dataPartition
 
         assertNotNull(info)
@@ -136,7 +136,7 @@ class DriveInspectorDataPartitionTest {
         val good = entrySet("good.iso", isDirectory = false, firstCluster = 0, sizeBytes = 700_000_000L)
         System.arraycopy(good, 0, driver.backingBuffer, slot, good.size)
 
-        val info = DriveInspector(driver).inspect(bundledImage).dataPartition
+        val info = DriveInspector(driver).inspect(ventoyImage).dataPartition
 
         assertNotNull(info)
         assertEquals(3, info!!.fileCount)
@@ -165,7 +165,7 @@ class DriveInspectorDataPartitionTest {
             slot += entry.size
         }
 
-        val info = DriveInspector(driver).inspect(bundledImage).dataPartition
+        val info = DriveInspector(driver).inspect(ventoyImage).dataPartition
 
         assertNotNull(info)
         assertEquals(names.size, info!!.bootableCount)
@@ -176,9 +176,9 @@ class DriveInspectorDataPartitionTest {
     private fun installToMemoryDisk(): MemoryBlockDeviceDriver {
         val driver = MemoryBlockDeviceDriver(DISK_BYTES, VentoyConstants.SECTOR_SIZE)
         VentoyInstaller(driver).install(
-            bootImg = readAsset("boot/boot.img"),
-            coreImg = readAsset("boot/core.img"),
-            ventoyDiskImg = bundledImage,
+            bootImg = TestBootAssets.read("boot/boot.img"),
+            coreImg = TestBootAssets.read("boot/core.img"),
+            ventoyDiskImg = ventoyImage,
             useGpt = false,
         )
         return driver
@@ -237,16 +237,6 @@ class DriveInspectorDataPartitionTest {
         for (index in 0 until 8) {
             target[offset + index] = (value ushr (index * 8) and 0xFF).toByte()
         }
-    }
-
-    private fun readAsset(relativePath: String): ByteArray {
-        val asset = listOf(
-            File("src/main/assets", relativePath),
-            File("app/src/main/assets", relativePath),
-            File("../app/src/main/assets", relativePath),
-        ).firstOrNull(File::isFile)
-            ?: error("Could not locate bundled asset $relativePath")
-        return asset.readBytes()
     }
 
     private companion object {

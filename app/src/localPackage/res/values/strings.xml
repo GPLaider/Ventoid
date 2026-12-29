@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hero_subtitle">Android USB writer</string>
+    <string name="inspect_line_bundled">Supported version: %1$s</string>
+    <string name="inspect_note_up_to_date">Installed Ventoy matches the supported version.</string>
+    <string name="inspect_note_newer_than_bundled">Installed Ventoy is newer than the supported version. Downgrading this drive is blocked.</string>
+    <string name="update_status_detected">Installed: %1$s · Supported: %2$s</string>
+    <string name="update_already_current">Installed Ventoy already matches the supported version; repaired in place.</string>
+    <string name="bundled_efi_label">Ventoy EFI</string>
+    <string name="secure_boot_checking">Checking local Ventoy EFI markers…</string>
+    <string name="secure_boot_verified">Ventoy EFI markers found. Physical Secure Boot is not verified here.</string>
+    <string name="secure_boot_log">Ventoy EFI marker scan found the expected filenames.</string>
+    <string name="secure_boot_limited_log">Ventoy EFI image is missing one or more expected filenames.</string>
+    <string name="help_body">1. Import the Ventoy package\nVentoid does not include Ventoy files. Get the official Ventoy 1.1.19 release from https://github.com/ventoy/Ventoy/releases/tag/v1.1.19, save the Windows ZIP or Linux .tar.gz, then tap Import Ventoy package and choose that file. Ventoid verifies it locally and keeps it for USB preparation and updates. You can import again or remove it later. The nonstandard WinPE WIMBOOT fallback is unavailable.\n\n2. Prepare a USB drive\nConnect a USB drive over OTG. Prepare USB erases it; Update or Repair preserves the existing data partition. Keep the drive connected until final checks finish.\n\n3. Copy your ISO files\nAfter preparation, reconnect the drive if needed. Use Android Files or another file manager to copy ISOs to the large exFAT partition, not VTOYEFI. Ventoid does not download ISOs.\n\n4. Boot your computer\nOpen its boot menu and select the USB drive. Choose an ISO in the Ventoy menu. MBR supports legacy BIOS and UEFI; GPT also has a BIOS boot path, but firmware support varies.\n\n5. Secure Boot and MOK enrollment\nSome Secure Boot computers show a verification error or MokManager on first boot. For the Ventoy 1.1.19 boot chain, select Enroll key from disk, open the VTOYEFI partition, and select ENROLL_THIS_KEY_IN_MOKMANAGER.cer. Review and confirm the certificate, then reboot. Menu wording varies. Only enroll a key you trust.\n\n6. If something fails\nTry another OTG adapter or a powered hub. Inspect the drive after a disconnect. Open Diagnostics to review and share the recent log. Successful preparation does not guarantee every ISO or firmware will boot.</string>
+    <string name="app_name">Ventoid Local</string>
+    <string name="hero_title">Ventoid Local</string>
+    <string name="help_trust_section">Trust and verification\nVentoid %1$s (%2$d) · offline, no root, no INTERNET permission, no ads or analytics · GPL-3.0-only; F-Droid builds are compiled from source.\nImported Ventoy 1.1.19 ventoy.disk.img SHA-256: %3$s</string>
+    <string name="package_title">Ventoy package</string>
+    <string name="package_explanation">Ventoid does not include Ventoy files. Import the official Ventoy 1.1.19 Windows ZIP or Linux .tar.gz once. Ventoid verifies it on this device and uses it for USB preparation and updates. The nonstandard WinPE WIMBOOT fallback is unavailable.</string>
+    <string name="package_status_checking">Checking the local Ventoy package…</string>
+    <string name="package_status_missing">Ventoy 1.1.19 is not imported. Import it to prepare or update a USB drive.</string>
+    <string name="package_status_ready">Ventoy 1.1.19 package imported and verified.</string>
+    <string name="package_status_importing">Importing and verifying the Ventoy package…</string>
+    <string name="package_status_clearing">Removing the imported Ventoy package…</string>
+    <string name="package_import_button">Import Ventoy package</string>
+    <string name="package_import_again_button">Import again</string>
+    <string name="package_remove_button">Remove imported package</string>
+    <string name="package_remove_confirm_title">Remove the imported Ventoy package?</string>
+    <string name="package_remove_confirm_message">USB preparation and updates will be unavailable until you import Ventoy 1.1.19 again. USB drives are not changed.</string>
+    <string name="package_remove_confirm_action">Remove</string>
+    <string name="package_import_success">Ventoy package imported and verified.</string>
+    <string name="package_clear_success">Imported Ventoy package removed.</string>
+    <string name="package_import_failed">Could not import the Ventoy package. Choose the official Ventoy 1.1.19 Windows ZIP or Linux .tar.gz file. Any previously verified package was kept.</string>
+    <string name="package_clear_failed">Could not remove the imported Ventoy package. USB drives are not changed. Try again.</string>
+    <string name="package_picker_unavailable">No file picker is available to choose the Ventoy package.</string>
+    <string name="package_source_button">Open official Ventoy 1.1.19 page</string>
+    <string name="package_source_unavailable">No browser is available to open the Ventoy release page.</string>
+    <string name="package_operation_busy">Wait for the Ventoy package operation to finish.</string>
+</resources>

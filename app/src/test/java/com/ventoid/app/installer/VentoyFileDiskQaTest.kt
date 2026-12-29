@@ -1,5 +1,6 @@
 package com.ventoid.app.installer
 
+import com.ventoid.app.TestBootAssets
 import com.ventoid.app.usb.BlockDeviceDriver
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -18,8 +19,9 @@ class VentoyFileDiskQaTest {
 
     @Test
     fun `install GPT ventoy image into sparse 12 GiB file`() {
-        val configuredPath = System.getProperty("ventoid.iso.qa.image", "")
+        val configuredPath = System.getProperty("ventoid.iso.qa.image").orEmpty()
         assumeTrue(configuredPath.isNotBlank(), "Set -PventoidIsoQaImage to a new ventoy-iso.img path")
+        TestBootAssets.requireBootableAssets()
         val output = File(configuredPath).absoluteFile
         require(output.name == "ventoy-iso.img") {
             "Output filename must be exactly ventoy-iso.img"
@@ -55,9 +57,9 @@ class VentoyFileDiskQaTest {
                 blocks = IMAGE_SIZE_BYTES / SECTOR_SIZE,
             ).use { driver ->
                 VentoyInstaller(driver).install(
-                    bootImg = readAsset("boot/boot.img"),
-                    coreImg = readAsset("boot/core.img"),
-                    ventoyDiskImg = readAsset("ventoy/ventoy.disk.img"),
+                    bootImg = TestBootAssets.read("boot/boot.img"),
+                    coreImg = TestBootAssets.read("boot/core.img"),
+                    ventoyDiskImg = TestBootAssets.read("ventoy/ventoy.disk.img"),
                     useGpt = true,
                 )
 
@@ -105,16 +107,6 @@ class VentoyFileDiskQaTest {
             value = value or ((bytes[offset + index].toLong() and 0xFFL) shl (index * 8))
         }
         return value
-    }
-
-    private fun readAsset(relativePath: String): ByteArray {
-        val asset = listOf(
-            File("src/main/assets", relativePath),
-            File("app/src/main/assets", relativePath),
-            File("../app/src/main/assets", relativePath),
-        ).firstOrNull(File::isFile)
-            ?: error("Could not locate bundled asset $relativePath")
-        return asset.readBytes()
     }
 
     private class FileBlockDeviceDriver(

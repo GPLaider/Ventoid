@@ -5,7 +5,9 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
+import java.io.ByteArrayInputStream
 import java.io.IOException
+import java.io.InputStream
 
 class InstallerAssetsTest {
     @Test
@@ -141,5 +143,43 @@ class InstallerAssetsTest {
                 "Could not locate bundled $fileName for Secure Boot test. " +
                     "Tried: ${candidates.map { it.absolutePath }}"
             )
+    }
+
+    @Test
+    fun `inspectSecureBootSupport handles zero length reads`() {
+        val payload = buildString {
+            append("BOOTX64.EFI")
+            append('\u0000')
+            append("fbx64.efi")
+            append('\u0000')
+            append("mmx64.efi")
+            append('\u0000')
+            append("grubx64_real.efi")
+        }.toByteArray()
+        val expectedDigest = InstallerAssets.sha256(payload)
+        val stream = ZeroReadInputStream(ByteArrayInputStream(payload))
+
+        val support = InstallerAssets.inspectSecureBootSupport(
+            input = stream,
+            expectedDigest = expectedDigest,
+            chunkSize = 5,
+        )
+
+        assertTrue(support.supported)
+        assertTrue(support.missingMarkers.isEmpty())
+    }
+
+    private class ZeroReadInputStream(private val delegate: InputStream) : InputStream() {
+        private var returnedZero = false
+
+        override fun read(): Int = delegate.read()
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            if (!returnedZero && length > 1) {
+                returnedZero = true
+                return 0
+            }
+            return delegate.read(buffer, offset, length)
+        }
     }
 }

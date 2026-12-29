@@ -208,4 +208,11 @@
     <string name="last_prepared_summary">上次准备：Ventoy %1$s · %2$s · %3$s</string>
     <string name="diagnostics_error_code_line">错误代码：%1$s</string>
     <string name="diagnostics_compat_template">兼容性报告模板（分享问题时复制）：\n电脑型号：\nBIOS 或 UEFI 固件及版本：\nSecure Boot（开启/关闭）和 MOK 结果：\nUSB 驱动器和 OTG 适配器：\nVentoid 版本：\n测试的 ISO（名称和来源）：\n启动模式（UEFI/CSM）及尝试的 Ventoy 快捷键：\n结果（发生了什么以及错误信息）：</string>
+
+    <string name="secure_boot_not_imported">导入 Ventoy 1.1.19 包以检查 Ventoy EFI 文件。</string>
+    <string name="package_status_invalid">无法验证已导入的 Ventoy 包。请重新导入官方包或将其移除。</string>
+    <string name="package_required_for_write">准备或更新 USB 驱动器之前，请先导入并验证官方 Ventoy 1.1.19 包。</string>
+    <string name="update_confirm_title">要更新此 Ventoy 驱动器吗？</string>
+    <string name="update_confirm_message">设备：%1$s\n已安装的 Ventoy：%2$s\n内置的 Ventoy：%3$s\n\n此操作会写入驱动器的 Ventoy 启动文件。请先备份重要数据。数据分区通常会保留。取消不会写入任何内容。</string>
+    <string name="update_only_unsupported">此仅限更新的版本无法安装或擦除驱动器。未向驱动器写入任何内容。</string>
 </resources>
