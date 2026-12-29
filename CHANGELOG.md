@@ -4,6 +4,14 @@ Tagged releases and the entries below distinguish published behavior from change
 available only in a source checkout. GitHub and F-Droid builds use separate
 signing identities.
 
+## Unreleased
+
+- Update the Gradle wrapper, Android Gradle plugin and Kotlin compiler. Apply
+  dependency constraints to the build plugins, Android Lint and the Android
+  test platform. Keep the app's runtime dependencies and SDK levels unchanged.
+- Run JVM tests through Gradle's JUnit Platform support and remove the
+  separate Android JUnit 5 plugin.
+
 ## 1.1.3
 
 - Confirm GPT on drives beyond the MBR capacity limit without changing the

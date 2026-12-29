@@ -88,6 +88,35 @@ BIOS limitation. Android only identifies a matching ISO and keeps Copy ISO
 available. The [physical OTG checklist](OTG_VALIDATION_MATRIX.md) covers
 the separate hardware checks.
 
+## Build tool updates
+
+The `android-tooling` bundle in `gradle/libs.versions.toml` sets minimum
+versions for transitive dependencies of the Gradle plugins, Android Lint
+and the Unified Test Platform (UTP). Lint resolves its own classpath.
+Check the UTP configuration names and D8's Kotlin metadata support when
+upgrading the Android Gradle plugin. Remove constraints as upstream tools
+adopt compatible versions. The Kotlin runtime has its own version pin.
+
+Refresh locks and verification metadata from the standard build. Start
+with an empty Gradle user home so that parent POMs and imported BOMs are
+resolved again. Check new hashes against the publishing repositories and
+keep the Linux, macOS and Windows AAPT2 classifiers in sync with Google
+Maven. Gradle retains obsolete checksums across updates. Confirm that old
+artifacts are unused before removing their entries.
+
+```sh
+GRADLE_USER_HOME="$(mktemp -d)" ./gradlew --no-configuration-cache \
+  --write-locks --write-verification-metadata sha256 \
+  :app:dependencies :libusboid-android:dependencies :libusboid-core:dependencies \
+  :libusboid-core:test :libusboid-android:testDebugUnitTest :libusboid-android:lintRelease \
+  :app:testDebugUnitTest :app:lintRelease :app:assembleRelease :app:bundleRelease \
+  :app:assembleDebug :app:assembleDebugAndroidTest
+```
+
+Compare `./gradlew :app:dependencies --configuration releaseRuntimeClasspath`
+before and after the update. Run the standard checks and both debug trials
+with a fresh cache, strict verification and no write flags.
+
 ## Integration scope
 
 The recovered USB safety, remount, diagnostics and packaging changes use

@@ -1,7 +1,8 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
-    alias(libs.plugins.android.junit5)
 }
 
 val releaseKeystorePath = providers.gradleProperty("VENTOID_RELEASE_STORE_FILE")
@@ -23,6 +24,10 @@ val qemuPreviousAssetsPath = providers.gradleProperty("ventoidPreviousAssets")
 val localPackageOnly = providers.gradleProperty("ventoidLocalPackage").orNull?.toBooleanStrict() ?: false
 val updateOnly = providers.gradleProperty("ventoidUpdateOnly").orNull?.toBooleanStrict() ?: false
 require(!(localPackageOnly && updateOnly)) { "Choose just one Ventoid trial mode" }
+
+kotlin {
+    compilerOptions.jvmTarget.set(JvmTarget.JVM_11)
+}
 
 android {
     namespace = "com.ventoid.app"
@@ -78,9 +83,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
-    }
-    kotlinOptions {
-        jvmTarget = "11"
     }
     buildFeatures {
         buildConfig = true
@@ -168,6 +170,7 @@ dependencies {
     if (localPackageOnly) implementation(files(archiveCodec)) else testImplementation(files(archiveCodec))
 
     testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.platform.launcher)
     testImplementation(libs.test.core)
     androidTestImplementation(libs.test.core)
     androidTestImplementation(libs.test.runner)
@@ -189,9 +192,4 @@ android.sourceSets.getByName("test").java.srcDir(fakeUsbSourceDir)
 // Kotlin compilation can run without AGP's unit-test preBuild.
 tasks.matching { it.name.contains("UnitTest") }.configureEach {
     dependsOn(syncFakeUsbStoragePipe)
-}
-
-// Kotlin common metadata lacks an Android build type, so pick release to avoid debug/release ambiguity.
-configurations.matching { it.name == "implementationDependenciesMetadata" }.configureEach {
-    attributes.attribute(com.android.build.api.attributes.BuildTypeAttr.ATTRIBUTE, objects.named(com.android.build.api.attributes.BuildTypeAttr::class.java, "release"))
 }
