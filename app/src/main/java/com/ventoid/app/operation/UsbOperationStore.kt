@@ -7,6 +7,7 @@ import com.ventoid.app.R
 import com.ventoid.app.copy.IsoCopyJob
 import com.ventoid.app.copy.IsoCopyResult
 import com.ventoid.app.install.PartitionScheme
+import com.ventoid.app.inspect.DriveInspector
 import com.ventoid.app.inspect.DriveReport
 import com.ventoid.app.usb.UsbDeviceItem
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,6 +51,9 @@ internal data class UsbOperationState(
     val failed: Boolean = false,
     val text: StatusText = StatusText(R.string.progress_idle),
     val presentation: InstallProgressPresentation = InstallProgressPresenter.idle(),
+    val autoSwitchedToGpt: Boolean = false,
+    val showPostInstallActions: Boolean = false,
+    val lastErrorCode: ErrorCode? = null,
 )
 
 /** Process-local state survives Activity recreation. Requests are deliberately never persisted/replayed. */
@@ -60,6 +64,8 @@ internal object UsbOperationStore {
 
     @Synchronized
     fun reserve(request: UsbRequest): Long? {
+        // INSTALL can only be produced by confirming a completed capacity probe.
+        if (request.action == UsbAction.INSTALL) return null
         val id = gate.reserve() ?: return null
         mutableState.value = UsbOperationState(
             id = id, request = request, busy = true, waitingPermission = true,
@@ -92,13 +98,23 @@ internal object UsbOperationStore {
 
     @Synchronized
     fun awaitConfirmation(id: Long, capacity: Long) {
-        if (mutableState.value.disconnected) {
+        val current = mutableState.value
+        if (current.id != id || current.request?.action != UsbAction.PREPARE) return
+        if (current.disconnected) {
             finish(id, StatusText(R.string.usb_disconnected), failed = true)
             return
         }
         if (!gate.awaitConfirmation(id)) return
-        mutableState.value = mutableState.value.copy(
+        if (capacity <= 0L) {
+            finish(id, StatusText(R.string.error_hint_capacity), failed = true, errorCode = ErrorCode.E_CAPACITY)
+            return
+        }
+        val autoSwitch = current.request.scheme == PartitionScheme.MBR &&
+            DriveInspector.isGptRecommended(capacity)
+        mutableState.value = current.copy(
             awaitingConfirmation = true, capacity = capacity,
+            request = if (autoSwitch) current.request.copy(scheme = PartitionScheme.GPT) else current.request,
+            autoSwitchedToGpt = autoSwitch,
             text = StatusText(R.string.install_confirm_title),
         )
     }
@@ -106,9 +122,11 @@ internal object UsbOperationStore {
     @Synchronized
     fun confirm(id: Long): Boolean {
         val current = mutableState.value
-        if (current.id != id || current.disconnected || !gate.confirm(id)) return false
+        if (current.id != id || current.disconnected || current.request?.action != UsbAction.PREPARE ||
+            current.capacity == null || !gate.confirm(id)
+        ) return false
         mutableState.value = current.copy(
-            request = current.request?.copy(action = UsbAction.INSTALL, expectedCapacity = current.capacity),
+            request = current.request.copy(action = UsbAction.INSTALL, expectedCapacity = current.capacity),
             awaitingConfirmation = false, text = StatusText(R.string.install_started),
         )
         return true
@@ -121,6 +139,7 @@ internal object UsbOperationStore {
         report: DriveReport? = null,
         failed: Boolean = false,
         copyResult: IsoCopyResult? = null,
+        errorCode: ErrorCode? = null,
     ) {
         if (!gate.release(id)) return
         val current = mutableState.value
@@ -131,6 +150,14 @@ internal object UsbOperationStore {
             text = if (current.disconnected) StatusText(R.string.usb_disconnected) else text,
             report = if (current.disconnected) null else report,
             copyResult = copyResult,
+            autoSwitchedToGpt = false,
+            lastErrorCode = when {
+                current.disconnected -> ErrorCode.E_DISCONNECTED
+                failed -> errorCode
+                else -> null
+            },
+            showPostInstallActions = !failed && !current.disconnected &&
+                current.request?.action in listOf(UsbAction.INSTALL, UsbAction.UPDATE),
             presentation = when {
                 failed || current.disconnected -> InstallProgressPresenter.failure(current.presentation)
                 current.request?.action in listOf(UsbAction.INSTALL, UsbAction.UPDATE) ->
@@ -145,6 +172,7 @@ internal object UsbOperationStore {
         id: Long,
         text: StatusText = StatusText(R.string.operation_cancelled),
         failed: Boolean = false,
+        errorCode: ErrorCode? = null,
     ) {
         // Permission/confirmation cancellation only. A running writer must finish closing its session.
         if (!gate.cancelPending(id)) return
@@ -153,7 +181,9 @@ internal object UsbOperationStore {
             busy = false, waitingPermission = false, awaitingConfirmation = false,
             cancelRequested = false,
             failed = failed || current.disconnected,
+            lastErrorCode = if (current.disconnected) ErrorCode.E_DISCONNECTED else errorCode,
             text = if (current.disconnected) StatusText(R.string.usb_disconnected) else text,
+            autoSwitchedToGpt = false, showPostInstallActions = false,
         )
     }
 
@@ -178,6 +208,7 @@ internal object UsbOperationStore {
         if (current.request?.device?.deviceName != deviceName) return
         mutableState.value = current.copy(
             disconnected = true, report = null,
+            autoSwitchedToGpt = false, showPostInstallActions = false,
             text = if (current.busy) current.text else StatusText(R.string.usb_disconnected),
         )
         cancelPending(current.id, StatusText(R.string.usb_disconnected))

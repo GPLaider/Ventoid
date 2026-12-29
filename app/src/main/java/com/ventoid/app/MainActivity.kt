@@ -3,6 +3,7 @@ package com.ventoid.app
 import android.Manifest
 import android.app.AlertDialog
 import android.app.PendingIntent
+import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.Context
@@ -49,6 +50,9 @@ import com.ventoid.app.installer.VentoyConstants
 import com.ventoid.app.inspect.DriveNote
 import com.ventoid.app.inspect.DriveReport
 import com.ventoid.app.inspect.PartitionStyle
+import com.ventoid.app.operation.ErrorCode
+import com.ventoid.app.operation.LastPreparedRecord
+import com.ventoid.app.operation.LastPreparedStore
 import com.ventoid.app.operation.StatusText
 import com.ventoid.app.operation.UsbAction
 import com.ventoid.app.operation.UsbOperationService
@@ -93,6 +97,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var buttonInspect: Button
     private lateinit var buttonBrowseImages: Button
     private lateinit var buttonUpdate: Button
+    private lateinit var panelPostInstall: View
+    private lateinit var buttonOpenFiles: Button
+    private lateinit var buttonPostInstallMokGuide: Button
+    private lateinit var textLastPrepared: TextView
     private lateinit var tabInspect: TextView
     private lateinit var tabUpdate: TextView
     private lateinit var tabCopy: TextView
@@ -166,6 +174,10 @@ class MainActivity : AppCompatActivity() {
         buttonInspect = findViewById(R.id.button_inspect)
         buttonBrowseImages = findViewById(R.id.button_browse_images)
         buttonUpdate = findViewById(R.id.button_update)
+        panelPostInstall = findViewById(R.id.panel_post_install)
+        buttonOpenFiles = findViewById(R.id.button_open_files)
+        buttonPostInstallMokGuide = findViewById(R.id.button_post_install_mok_guide)
+        textLastPrepared = findViewById(R.id.text_last_prepared)
         tabInspect = findViewById(R.id.tab_inspect)
         tabUpdate = findViewById(R.id.tab_update)
         tabCopy = findViewById(R.id.tab_copy)
@@ -205,6 +217,7 @@ class MainActivity : AppCompatActivity() {
         setupPartitionSchemeSpinner(savedInstanceState)
         updatePartitionSchemeGuidance()
         refreshSecureBootStatus()
+        refreshLastPrepared()
 
         buttonRefresh.setOnClickListener { refreshDeviceList() }
         buttonInstall.setOnClickListener { onInstallClicked() }
@@ -220,7 +233,8 @@ class MainActivity : AppCompatActivity() {
         buttonCancelCopy.setOnClickListener {
             UsbOperationStore.requestCancel(UsbOperationStore.state.value.id)
         }
-        selectTab(ToolTab.INSPECT)
+        buttonOpenFiles.setOnClickListener { openFilesApp() }
+        buttonPostInstallMokGuide.setOnClickListener { showBootHelp(HelpTopic.SECURE_BOOT_MOK) }
 
         spinnerUsb.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
@@ -530,6 +544,9 @@ class MainActivity : AppCompatActivity() {
             resetAnalysisState()
         }
         val showOperation = state.busy || state.disconnected || request?.deviceKey == selectedKey || deviceList.isEmpty()
+        panelPostInstall.visibility = if (
+            state.showPostInstallActions && showOperation && !state.busy && !state.disconnected
+        ) View.VISIBLE else View.GONE
         if (state.id != 0L && showOperation) {
             textStageTitle.text = state.text.render(this)
         } else {
@@ -543,6 +560,7 @@ class MainActivity : AppCompatActivity() {
                 status + "\n" + getString(R.string.copy_result_source_sha256, result.sourceSha256)
             } ?: status
         }
+        if (!state.busy && state.id != 0L) refreshLastPrepared()
         updateControls()
         if (state.awaitingConfirmation && !state.disconnected && confirmationDialog == null) {
             showInstallConfirmation(state)
@@ -600,7 +618,10 @@ class MainActivity : AppCompatActivity() {
             }
         } catch (error: Exception) {
             VentoidFileLogger.log(error)
-            UsbOperationStore.cancelPending(id, StatusText(R.string.operation_start_failed, listOf(error.message ?: "")))
+            UsbOperationStore.cancelPending(
+                id, StatusText(R.string.operation_start_failed, listOf(error.message ?: "")),
+                failed = true, errorCode = ErrorCode.E_PERMISSION,
+            )
         }
     }
 
@@ -617,13 +638,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun showInstallConfirmation(state: UsbOperationState) {
         val request = state.request ?: return
+        val message = getString(
+            R.string.install_confirm_message, request.device.displayName,
+            formatCapacity(state.capacity ?: 0), request.scheme.toDisplayLabel(),
+            request.reserveSectors / VentoyConstants.SECTORS_PER_GIB,
+        ).let { base ->
+            if (state.autoSwitchedToGpt) {
+                base + "\n\n" + getString(R.string.install_confirm_gpt_autoswitched)
+            } else {
+                base
+            }
+        }
         confirmationDialog = AlertDialog.Builder(this)
             .setTitle(R.string.install_confirm_title)
-            .setMessage(getString(
-                R.string.install_confirm_message, request.device.displayName,
-                formatCapacity(state.capacity ?: 0), request.scheme.toDisplayLabel(),
-                request.reserveSectors / VentoyConstants.SECTORS_PER_GIB,
-            ))
+            .setMessage(message)
             .setNegativeButton(android.R.string.cancel) { _, _ -> UsbOperationStore.cancelPending(state.id) }
             .setPositiveButton(R.string.install_confirm_erase) { _, _ ->
                 if (UsbOperationStore.confirm(state.id)) startServiceWithNotifications(state.id)
@@ -654,18 +682,104 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showBootHelp() {
-        val ventoySha256 = cachedSecureBootSupport?.ventoyDiskSha256
-            ?: getString(R.string.secure_boot_checking)
-        val trustSection = getString(
-            R.string.help_trust_section,
-            BuildConfig.VERSION_NAME,
-            BuildConfig.VERSION_CODE,
-            ventoySha256,
+    private fun refreshLastPrepared() {
+        val record = LastPreparedStore.load(this)
+        if (record == null) {
+            textLastPrepared.text = ""
+            textLastPrepared.visibility = View.GONE
+        } else {
+            textLastPrepared.text = formatLastPreparedLine(record)
+            textLastPrepared.visibility = View.VISIBLE
+        }
+    }
+
+    private fun formatLastPreparedLine(record: LastPreparedRecord): String {
+        val scheme = getString(
+            if (record.scheme == PartitionScheme.GPT) {
+                R.string.partition_scheme_gpt_short
+            } else {
+                R.string.partition_scheme_mbr_short
+            }
         )
-        AlertDialog.Builder(this).setTitle(R.string.help_title)
-            .setMessage(getString(R.string.help_body) + "\n\n" + trustSection)
-            .setPositiveButton(android.R.string.ok, null).show()
+        return getString(
+            R.string.last_prepared_summary,
+            record.ventoyVersion,
+            scheme,
+            LastPreparedStore.formatTimestamp(record.timestampMillis),
+        )
+    }
+
+    private fun showBootHelp(initialTopic: HelpTopic = HelpTopic.QUICK_START) {
+        val view = View.inflate(this, R.layout.dialog_offline_help, null)
+        val content = view.findViewById<TextView>(R.id.text_help_content)
+        val quickStartButton = view.findViewById<Button>(R.id.button_help_topic_quickstart)
+        val mokButton = view.findViewById<Button>(R.id.button_help_topic_mok)
+        val bootButton = view.findViewById<Button>(R.id.button_help_topic_boot)
+        var selectedTopic = initialTopic
+
+        fun renderTopic(topic: HelpTopic) {
+            selectedTopic = topic
+            content.text = guideText(topic)
+            content.scrollTo(0, 0)
+            (content.parent as ScrollView).scrollTo(0, 0)
+            listOf(
+                quickStartButton to HelpTopic.QUICK_START,
+                mokButton to HelpTopic.SECURE_BOOT_MOK,
+                bootButton to HelpTopic.BOOT_COMPATIBILITY,
+            ).forEach { (button, buttonTopic) ->
+                val selected = buttonTopic == topic
+                button.isSelected = selected
+                button.setBackgroundResource(
+                    if (selected) R.drawable.button_primary else R.drawable.button_secondary
+                )
+                button.setTextColor(
+                    ContextCompat.getColor(
+                        this,
+                        if (selected) R.color.ventoid_window else R.color.ventoid_text_primary,
+                    )
+                )
+            }
+        }
+
+        quickStartButton.setOnClickListener { renderTopic(HelpTopic.QUICK_START) }
+        mokButton.setOnClickListener { renderTopic(HelpTopic.SECURE_BOOT_MOK) }
+        bootButton.setOnClickListener { renderTopic(HelpTopic.BOOT_COMPATIBILITY) }
+        renderTopic(initialTopic)
+
+        AlertDialog.Builder(this)
+            .setTitle(R.string.help_title)
+            .setView(view)
+            .setPositiveButton(android.R.string.ok, null)
+            .setNeutralButton(R.string.help_share_guide) { _, _ -> shareGuide(selectedTopic) }
+            .show()
+    }
+
+    private fun guideText(topic: HelpTopic): String {
+        val body = getString(OfflineGuides.bodyRes(topic))
+        if (topic != HelpTopic.QUICK_START) return body
+        val trust = getString(
+            R.string.help_trust_section, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE,
+            cachedSecureBootSupport?.ventoyDiskSha256 ?: getString(R.string.secure_boot_checking),
+        )
+        return "$body\n\n$trust"
+    }
+
+    private fun shareGuide(topic: HelpTopic) {
+        val title = getString(OfflineGuides.titleRes(topic))
+        val summary = OfflineGuides.buildShareableSummary(
+            "Ventoid ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+            title,
+            guideText(topic),
+        )
+        try {
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, title)
+                putExtra(Intent.EXTRA_TEXT, summary)
+            }, getString(R.string.help_share_guide)))
+        } catch (_: ActivityNotFoundException) {
+            toast(R.string.help_share_unavailable)
+        }
     }
 
     private fun showDiagnostics() {
@@ -689,14 +803,24 @@ class MainActivity : AppCompatActivity() {
                 device?.displayName ?: getString(R.string.usb_device_placeholder),
                 state.request?.action?.name ?: "-", exportStatus,
             )
+            val lastPreparedLine = LastPreparedStore.load(applicationContext)?.let { formatLastPreparedLine(it) }
+            val compatibilityTemplate = getString(R.string.diagnostics_compat_template)
+            val errorCodeLineFormatter: (ErrorCode) -> String = { code ->
+                getString(R.string.diagnostics_error_code_line, code.code)
+            }
             val content = withContext(Dispatchers.IO) {
-                val usbTransport = UsbMassStorageHelper.lastUsbSessionDiagnostic
-                    ?.formatSummary()
-                    ?.let { "$it\n\n" }
-                    .orEmpty()
-                header + "\n\n" + (report?.let { "Capacity: ${it.capacityBytes}; Ventoy: ${it.ventoyVersion}; layout: ${it.partitionStyle}\n\n" } ?: "") +
-                    usbTransport +
-                    VentoidFileLogger.readTail(applicationContext)
+                DiagnosticsReportBuilder.build(
+                    header = header,
+                    lastErrorCode = state.lastErrorCode,
+                    lastPreparedLine = lastPreparedLine,
+                    driveSummary = report?.let {
+                        "Capacity: ${it.capacityBytes}; Ventoy: ${it.ventoyVersion}; layout: ${it.partitionStyle}"
+                    },
+                    usbTransport = UsbMassStorageHelper.lastUsbSessionDiagnostic?.formatSummary(),
+                    compatibilityTemplate = compatibilityTemplate,
+                    logTail = VentoidFileLogger.readTail(applicationContext),
+                    errorCodeLineFormatter = errorCodeLineFormatter,
+                )
             }
             val text = TextView(this@MainActivity).apply {
                 this.text = content
@@ -978,6 +1102,26 @@ class MainActivity : AppCompatActivity() {
 
     private fun toast(resource: Int) {
         Toast.makeText(this, resource, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun openFilesApp() {
+        val primary = Intent(Intent.ACTION_VIEW).apply {
+            type = "vnd.android.document/root"
+            addCategory(Intent.CATEGORY_DEFAULT)
+        }
+        val fallback = Intent(Intent.ACTION_GET_CONTENT).apply {
+            type = "*/*"
+            addCategory(Intent.CATEGORY_OPENABLE)
+        }
+        try {
+            startActivity(primary)
+        } catch (_: ActivityNotFoundException) {
+            try {
+                startActivity(fallback)
+            } catch (_: ActivityNotFoundException) {
+                toast(R.string.open_files_unavailable)
+            }
+        }
     }
 
     private fun buildInspectReportText(report: DriveReport): String {

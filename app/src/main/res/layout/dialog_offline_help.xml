@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingStart="@dimen/ventoid_space_screen"
+    android:paddingTop="@dimen/ventoid_space_standard"
+    android:paddingEnd="@dimen/ventoid_space_screen"
+    android:paddingBottom="@dimen/ventoid_space_small">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/button_help_topic_quickstart"
+            style="@style/VentoidButton.Secondary"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:minHeight="@dimen/ventoid_control_height"
+            android:text="@string/help_tab_quickstart" />
+
+        <Button
+            android:id="@+id/button_help_topic_mok"
+            style="@style/VentoidButton.Secondary"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/ventoid_space_compact"
+            android:layout_weight="1"
+            android:minHeight="@dimen/ventoid_control_height"
+            android:text="@string/help_tab_secure_boot" />
+
+        <Button
+            android:id="@+id/button_help_topic_boot"
+            style="@style/VentoidButton.Secondary"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/ventoid_space_compact"
+            android:layout_weight="1"
+            android:minHeight="@dimen/ventoid_control_height"
+            android:text="@string/help_tab_boot_compat" />
+    </LinearLayout>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="300dp"
+        android:layout_marginTop="@dimen/ventoid_space_standard"
+        android:fillViewport="true">
+
+        <TextView
+            android:id="@+id/text_help_content"
+            style="@style/VentoidText.BodyCompact"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/help_body"
+            android:textIsSelectable="true" />
+    </ScrollView>
+</LinearLayout>

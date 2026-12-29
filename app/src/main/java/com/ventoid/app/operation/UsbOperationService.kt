@@ -47,7 +47,6 @@ import com.ventoid.app.inspect.DriveReport
 import com.ventoid.app.usb.ConnectedBlockDevice
 import com.ventoid.app.usb.UsbMassStorageHelper
 import com.ventoid.app.util.VentoidFileLogger
-import io.github.gplaider.libusboid.CacheSyncUnsupportedException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -63,6 +62,7 @@ class UsbOperationService : Service() {
     companion object {
         private const val CHANNEL = "usb_operations"
         private const val NOTIFICATION = 41
+        private const val POST_INSTALL_NOTIFICATION = NOTIFICATION + 1
         private const val EXTRA_ID = "operation_id"
         private const val ACTION_ATTACH_SOURCE_GRANT = "com.ventoid.app.action.ATTACH_SOURCE_GRANT"
 
@@ -95,6 +95,31 @@ class UsbOperationService : Service() {
             return intent
         }
 
+        internal fun mapFailureDetail(
+            error: Throwable,
+            onCacheSyncUnsupported: () -> String,
+            onUnsupportedSectorSize: (Int) -> String,
+            recoveryHint: (ErrorCode) -> String = { "" },
+        ): String {
+            val classified = OperationErrorClassifier.classify(error)
+            val detail = when (classified.code) {
+                ErrorCode.E_CACHE_SYNC -> onCacheSyncUnsupported()
+                ErrorCode.E_SECTOR_SIZE -> onUnsupportedSectorSize(classified.sectorSizeBytes ?: 0)
+                else -> classified.rawMessage
+            }
+            return OperationErrorClassifier.formatDetail(classified, detail, recoveryHint(classified.code))
+        }
+
+        private fun recoveryHintRes(code: ErrorCode): Int = when (code) {
+            ErrorCode.E_CACHE_SYNC -> R.string.error_hint_cache_sync
+            ErrorCode.E_SECTOR_SIZE -> R.string.error_hint_sector_size
+            ErrorCode.E_DISCONNECTED -> R.string.error_hint_disconnected
+            ErrorCode.E_CAPACITY -> R.string.error_hint_capacity
+            ErrorCode.E_VERIFICATION -> R.string.error_hint_verification
+            ErrorCode.E_PERMISSION -> R.string.error_hint_permission
+            ErrorCode.E_UNKNOWN -> R.string.error_hint_unknown
+        }
+
         internal fun start(context: Context, id: Long) {
             val state = UsbOperationStore.state.value
             if (state.id != id || !state.busy || state.waitingPermission || state.awaitingConfirmation) return
@@ -121,6 +146,7 @@ class UsbOperationService : Service() {
                     id,
                     StatusText(R.string.operation_start_failed, listOf(error.message ?: error.javaClass.simpleName)),
                     failed = true,
+                    errorCode = OperationErrorClassifier.classify(error).code,
                 )
                 if (sourceGrantSent) {
                     runCatching { context.stopService(Intent(context, UsbOperationService::class.java)) }
@@ -207,7 +233,12 @@ class UsbOperationService : Service() {
                 }
         } catch (error: Exception) {
             releaseForeground()
-            UsbOperationStore.finish(id, StatusText(R.string.operation_start_failed, listOf(error.message ?: "")), failed = true)
+            UsbOperationStore.finish(
+                id,
+                StatusText(R.string.operation_start_failed, listOf(error.message ?: "")),
+                failed = true,
+                errorCode = OperationErrorClassifier.classify(error).code,
+            )
             return START_NOT_STICKY
         }
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -227,8 +258,7 @@ class UsbOperationService : Service() {
                                 UsbOperationStore.progress(id, StatusText(R.string.install_preflight))
                                 val session = UsbMassStorageHelper.openBlockDevice(applicationContext, device)
                                 try {
-                                    if (session.blockDevice.blockSize != 512) throw IOException("Only 512-byte sectors are supported")
-                                    capacity = Math.multiplyExact(session.blockDevice.blocks, session.blockDevice.blockSize.toLong())
+                                    capacity = checkedCapacityBytes(session.blockDevice.blocks, session.blockDevice.blockSize)
                                 } finally {
                                     session.close()
                                 }
@@ -303,8 +333,9 @@ class UsbOperationService : Service() {
                             UsbAction.INSPECT -> R.string.inspect_failed_with_reason
                             UsbAction.UPDATE -> R.string.update_failed_with_reason
                             UsbAction.COPY_ISO -> R.string.copy_failed_with_reason
-                        }, listOf(failureDetail(error)),
+                        }, listOf(if (request.action == UsbAction.COPY_ISO) copyFailureDetail(error) else failureDetail(error)),
                     ), failed = true,
+                    errorCode = OperationErrorClassifier.classify(error).code,
                 )
                 request.action == UsbAction.COPY_ISO -> {
                     val result = copyResult
@@ -326,15 +357,34 @@ class UsbOperationService : Service() {
                     }
                 }
                 capacity != null -> UsbOperationStore.awaitConfirmation(id, capacity!!)
-                else -> UsbOperationStore.finish(
-                    id, StatusText(
+                else -> {
+                    val successText = StatusText(
                         when (request.action) {
                             UsbAction.INSTALL -> R.string.install_success_confirmed
                             UsbAction.UPDATE -> R.string.update_success_log
                             else -> R.string.inspect_done
                         }, if (request.action == UsbAction.INSTALL) listOf(report?.ventoyVersion ?: getString(R.string.inspect_version_unknown)) else emptyList(),
-                    ), report,
-                )
+                    )
+                    // Preference and notification errors must not turn a verified write into a failure.
+                    if (UsbOperationStore.isConnected(id) &&
+                        (request.action == UsbAction.INSTALL || request.action == UsbAction.UPDATE)
+                    ) {
+                        report?.let { verified ->
+                            runCatching { LastPreparedStore.saveVerified(applicationContext, verified, request.action) }
+                                .onFailure { VentoidFileLogger.log("Could not save the last preparation summary") }
+                        }
+                    }
+                    UsbOperationStore.finish(id, successText, report)
+                    val completed = UsbOperationStore.state.value
+                    if (completed.id == id && completed.showPostInstallActions) {
+                        runCatching {
+                            notifyPostInstall(
+                                successText.render(this@UsbOperationService) + " " +
+                                    getString(R.string.post_install_notification_text)
+                            )
+                        }.onFailure { VentoidFileLogger.log("Could not display completion notification") }
+                    }
+                }
             }
         }
         return START_NOT_STICKY
@@ -348,28 +398,31 @@ class UsbOperationService : Service() {
     ) {
         val text = if (!partialCleaned) {
             if (partialName.isNotBlank()) {
-                StatusText(R.string.copy_failed_leftover, listOf(failureDetail(error), partialName))
+                StatusText(R.string.copy_failed_leftover, listOf(copyFailureDetail(error), partialName))
             } else {
-                StatusText(R.string.copy_failed_leftover_unknown, listOf(failureDetail(error)))
+                StatusText(R.string.copy_failed_leftover_unknown, listOf(copyFailureDetail(error)))
             }
         } else {
-            StatusText(R.string.copy_failed_with_reason, listOf(failureDetail(error)))
+            StatusText(R.string.copy_failed_with_reason, listOf(copyFailureDetail(error)))
         }
-        UsbOperationStore.finish(id, text, failed = true)
+        UsbOperationStore.finish(
+            id, text, failed = true, errorCode = if (error is IsoCopyVerificationException) {
+                ErrorCode.E_VERIFICATION
+            } else {
+                OperationErrorClassifier.classify(error).code
+            },
+        )
     }
 
-    private fun failureDetail(error: Throwable): String {
-        var current: Throwable? = error
-        var depth = 0
-        while (current != null && depth < 8) {
-            if (current is CacheSyncUnsupportedException) {
-                return getString(R.string.cache_sync_unsupported_reason)
-            }
-            current = current.cause
-            depth++
-        }
-        return error.message ?: error.javaClass.simpleName
-    }
+    // Document provider errors need the copy-specific messages, without USB recovery hints.
+    private fun copyFailureDetail(error: Throwable): String = error.message ?: error.javaClass.simpleName
+
+    private fun failureDetail(error: Throwable): String = mapFailureDetail(
+        error,
+        { getString(R.string.cache_sync_unsupported_reason) },
+        { getString(R.string.unsupported_sector_size_reason, it) },
+        { code -> getString(recoveryHintRes(code)) },
+    )
 
     private fun ensureDevicePresent(id: Long, request: UsbRequest): com.ventoid.app.usb.UsbDeviceItem {
         val device = UsbMassStorageHelper.getMassStorageDevices(this).firstOrNull { it.connectionKey == request.deviceKey }
@@ -381,6 +434,7 @@ class UsbOperationService : Service() {
         val assets = InstallerAssets.load(applicationContext.assets)
         val session = UsbMassStorageHelper.openBlockDevice(applicationContext, ensureDevicePresent(id, request))
         try {
+            checkedCapacityBytes(session.blockDevice.blocks, session.blockDevice.blockSize)
             val report = DriveInspector(ConnectedBlockDevice(session.blockDevice) { UsbOperationStore.isConnected(id) })
                 .inspect(assets.ventoyDiskImg)
             VentoidFileLogger.log("Analysis: capacity=${report.capacityBytes}, style=${report.partitionStyle}, version=${report.ventoyVersion}, notes=${report.notes}")
@@ -533,6 +587,26 @@ class UsbOperationService : Service() {
             .setContentIntent(openApp).setOngoing(true).setOnlyAlertOnce(true)
             .setProgress(100, state.presentation.overallPercent, state.presentation.overallPercent == 0)
             .build()
+    }
+
+    private fun notifyPostInstall(text: String) {
+        val manager = androidx.core.app.NotificationManagerCompat.from(this)
+        if (!manager.areNotificationsEnabled()) return
+        val openApp = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val completion = NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_usb)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(openApp)
+            .setOngoing(false)
+            .setAutoCancel(true)
+            .build()
+        @Suppress("MissingPermission")
+        manager.notify(POST_INSTALL_NOTIFICATION, completion)
     }
 
     private fun releaseForeground() {

@@ -16,14 +16,14 @@ class UsbPermissionReceiver : BroadcastReceiver() {
         val device = UsbMassStorageHelper.getMassStorageDevices(context)
             .firstOrNull { it.connectionKey == state.request?.deviceKey }
         if (device == null) {
-            UsbOperationStore.cancelPending(id, StatusText(R.string.usb_disconnected))
+            UsbOperationStore.cancelPending(id, StatusText(R.string.usb_disconnected), true, ErrorCode.E_DISCONNECTED)
             return
         }
         val manager = context.getSystemService(Context.USB_SERVICE) as UsbManager
         if (manager.hasPermission(device.usbDevice)) {
             if (UsbOperationStore.authorize(id)) UsbOperationService.start(context, id)
         } else {
-            UsbOperationStore.cancelPending(id, StatusText(R.string.permission_denied))
+            UsbOperationStore.cancelPending(id, StatusText(R.string.permission_denied), true, ErrorCode.E_PERMISSION)
         }
     }
 }

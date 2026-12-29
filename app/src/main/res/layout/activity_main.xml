@@ -189,6 +189,14 @@
                 android:layout_marginTop="@dimen/ventoid_space_small"
                 android:text="@string/progress_idle" />
 
+            <TextView
+                android:id="@+id/text_last_prepared"
+                style="@style/VentoidText.Supporting"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/ventoid_space_tiny"
+                android:visibility="gone" />
+
             <LinearLayout
                 style="@style/VentoidProgressStep"
                 android:layout_width="match_parent"
@@ -312,6 +320,36 @@
                     style="@style/VentoidText.ProgressState"
                     android:layout_width="@dimen/ventoid_progress_state_width"
                     android:text="@string/progress_state_pending" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/panel_post_install"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/ventoid_space_standard"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/text_post_install_guide"
+                    style="@style/VentoidText.Supporting"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/post_install_remount_guide" />
+
+                <Button
+                    android:id="@+id/button_open_files"
+                    style="@style/VentoidButton.Secondary"
+                    android:layout_width="match_parent"
+                    android:layout_marginTop="@dimen/ventoid_space_compact"
+                    android:text="@string/post_install_open_files" />
+
+                <Button
+                    android:id="@+id/button_post_install_mok_guide"
+                    style="@style/VentoidButton.Secondary"
+                    android:layout_width="match_parent"
+                    android:layout_marginTop="@dimen/ventoid_space_small"
+                    android:text="@string/post_install_mok_guide" />
             </LinearLayout>
         </LinearLayout>
 

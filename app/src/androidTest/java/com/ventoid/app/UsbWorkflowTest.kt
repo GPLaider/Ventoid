@@ -28,6 +28,9 @@ import com.ventoid.app.inspect.DataPartitionInfo
 import com.ventoid.app.inspect.DriveNote
 import com.ventoid.app.inspect.DriveReport
 import com.ventoid.app.inspect.PartitionStyle
+import com.ventoid.app.install.PartitionScheme
+import com.ventoid.app.operation.LastPreparedRecord
+import com.ventoid.app.operation.LastPreparedStore
 import com.ventoid.app.operation.StatusText
 import com.ventoid.app.operation.UsbAction
 import com.ventoid.app.operation.UsbOperationStore
@@ -471,6 +474,106 @@ class UsbWorkflowTest {
         } finally {
             instrumentation.removeMonitor(monitor)
             file.delete()
+        }
+    }
+
+    @Test
+    fun over2TiBConfirmationAutoSwitchesMbrToGptAndSurvivesRecreation() {
+        val prefs = instrumentation.targetContext.getSharedPreferences("MainActivity", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("partition_scheme_gpt", false).commit()
+        val id = UsbOperationStore.reserve(UsbRequest(UsbAction.PREPARE, target, PartitionScheme.MBR))!!
+        UsbOperationStore.authorize(id)
+        UsbOperationStore.claim(id)
+        UsbOperationStore.awaitConfirmation(id, 3L * 1024 * 1024 * 1024 * 1024)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.recreate()
+            scenario.onActivity { activity ->
+                val field = MainActivity::class.java.getDeclaredField("confirmationDialog").apply { isAccessible = true }
+                val dialog = field.get(activity) as AlertDialog
+                assertTrue(dialog.isShowing)
+                val message = dialog.findViewById<TextView>(android.R.id.message).text.toString()
+                assertTrue(message.contains(activity.getString(R.string.partition_scheme_gpt_short)))
+                assertTrue(message.contains(activity.getString(R.string.install_confirm_gpt_autoswitched)))
+                // Automatic GPT applies only to the confirmed request.
+                assertEquals(0, activity.findViewById<Spinner>(R.id.spinner_partition_scheme).selectedItemPosition)
+                assertEquals(PartitionScheme.GPT, UsbOperationStore.state.value.request?.scheme)
+                assertTrue(UsbOperationStore.state.value.autoSwitchedToGpt)
+                dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+            }
+            instrumentation.waitForIdleSync()
+            assertFalse(prefs.getBoolean("partition_scheme_gpt", true))
+            scenario.onActivity {
+                assertFalse(UsbOperationStore.state.value.busy)
+                assertNull(UsbOperationStore.claim(id))
+            }
+        }
+    }
+
+    @Test
+    fun completedInstallShowsPostInstallRemountGuideAndOpenFilesButton() {
+        val id = UsbOperationStore.reserve(UsbRequest(UsbAction.PREPARE, target, PartitionScheme.MBR))!!
+        UsbOperationStore.authorize(id)
+        UsbOperationStore.claim(id)
+        UsbOperationStore.awaitConfirmation(id, 32L * 1024 * 1024 * 1024)
+        assertTrue(UsbOperationStore.confirm(id))
+        UsbOperationStore.claim(id)
+        UsbOperationStore.finish(id, StatusText(R.string.install_success_confirmed, listOf("1.1.19")))
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.panel_post_install).visibility)
+                assertEquals(View.VISIBLE, activity.findViewById<Button>(R.id.button_open_files).visibility)
+                val guide = activity.findViewById<TextView>(R.id.text_post_install_guide).text.toString()
+                assertTrue(guide.isNotBlank())
+                assertTrue(guide.contains("exFAT"))
+            }
+        }
+    }
+
+    @Test
+    fun helpDialogSwitchesBetweenMokAndBootCompatibilityGuides() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                assertTrue(activity.findViewById<Button>(R.id.button_help).performClick())
+            }
+            val mokTab = waitForText("Secure Boot / MOK") ?: error("No Secure Boot / MOK tab")
+            mokTab.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            instrumentation.waitForIdleSync()
+            assertNotNull(waitForText("ENROLL_THIS_KEY_IN_MOKMANAGER.cer"))
+            assertNotNull(waitForText("VTOY_SECURE_BOOT_POLICY"))
+            val bootTab = waitForText("Boot compatibility") ?: error("No Boot compatibility tab")
+            bootTab.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            instrumentation.waitForIdleSync()
+            assertNotNull(waitForText("Ctrl+R"))
+            assertNotNull(waitForText("F5"))
+            assertNotNull(waitForText("Share guide"))
+        }
+    }
+
+    @Test
+    fun diagnosticsReportIncludesCompatibilityTemplateAndLastPreparedRecord() {
+        val context = instrumentation.targetContext
+        LastPreparedStore.save(
+            context,
+            LastPreparedRecord(
+                ventoyVersion = "9.9.9-test",
+                scheme = PartitionScheme.GPT,
+                action = UsbAction.INSTALL,
+                timestampMillis = 1_700_000_000_000L,
+            ),
+        )
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { activity ->
+                    val lastPrepared = activity.findViewById<TextView>(R.id.text_last_prepared)
+                    assertEquals(View.VISIBLE, lastPrepared.visibility)
+                    assertTrue(lastPrepared.text.toString().contains("9.9.9-test"))
+                    activity.findViewById<Button>(R.id.button_diagnostics).performClick()
+                }
+                assertNotNull(waitForText(diagnosticVersionLine))
+                assertNotNull(waitForText("Compatibility report template"))
+            }
+        } finally {
+            LastPreparedStore.clear(context)
         }
     }
 

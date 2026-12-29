@@ -8,6 +8,9 @@ import com.ventoid.app.R
 import com.ventoid.app.copy.IsoCopyJob
 import com.ventoid.app.copy.IsoCopyResult
 import com.ventoid.app.install.InstallStage
+import com.ventoid.app.install.PartitionScheme
+import com.ventoid.app.inspect.DriveInspector
+import io.github.gplaider.libusboid.CacheSyncUnsupportedException
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
@@ -18,6 +21,26 @@ class UsbOperationStoreTest {
     @AfterEach
     fun releaseReservation() {
         UsbOperationStore.finish(UsbOperationStore.state.value.id, StatusText(R.string.operation_cancelled))
+    }
+
+    @Test
+    fun `install requires explicit confirmation of a successful prepare probe`() {
+        assertNull(UsbOperationStore.reserve(UsbRequest(UsbAction.INSTALL, target, expectedCapacity = 4096)))
+        val inspect = UsbOperationStore.reserve(UsbRequest(UsbAction.INSPECT, target))!!
+        assertTrue(UsbOperationStore.authorize(inspect))
+        assertNotNull(UsbOperationStore.claim(inspect))
+        UsbOperationStore.awaitConfirmation(inspect, 4096)
+        assertFalse(UsbOperationStore.confirm(inspect))
+        assertFalse(UsbOperationStore.state.value.awaitingConfirmation)
+        UsbOperationStore.finish(inspect, StatusText(R.string.inspect_done))
+
+        val id = UsbOperationStore.reserve(UsbRequest(UsbAction.PREPARE, target))!!
+        assertTrue(UsbOperationStore.authorize(id))
+        assertNotNull(UsbOperationStore.claim(id))
+        UsbOperationStore.awaitConfirmation(id, 0)
+        assertFalse(UsbOperationStore.confirm(id))
+        assertFalse(UsbOperationStore.state.value.busy)
+        assertEquals(ErrorCode.E_CAPACITY, UsbOperationStore.state.value.lastErrorCode)
     }
 
     @Test
@@ -90,6 +113,157 @@ class UsbOperationStoreTest {
         UsbOperationStore.awaitConfirmation(id, 1024)
         assertFalse(UsbOperationStore.state.value.busy)
         assertFalse(UsbOperationStore.confirm(id))
+    }
+
+    @Test
+    fun `over 2 TiB prepare auto-switches MBR to GPT and keeps GPT after confirmation`() {
+        val id = UsbOperationStore.reserve(
+            UsbRequest(UsbAction.PREPARE, target, PartitionScheme.MBR)
+        )!!
+        UsbOperationStore.authorize(id)
+        UsbOperationStore.claim(id)
+        val capacity = 3L * 1024 * 1024 * 1024 * 1024
+        UsbOperationStore.awaitConfirmation(id, capacity)
+
+        assertTrue(UsbOperationStore.state.value.awaitingConfirmation)
+        assertTrue(UsbOperationStore.state.value.autoSwitchedToGpt)
+        assertEquals(PartitionScheme.GPT, UsbOperationStore.state.value.request?.scheme)
+        assertTrue(UsbOperationStore.confirm(id))
+        assertEquals(PartitionScheme.GPT, UsbOperationStore.state.value.request?.scheme)
+        assertEquals(capacity, UsbOperationStore.state.value.request?.expectedCapacity)
+        val write = UsbOperationStore.claim(id)!!
+        assertEquals(UsbAction.INSTALL, write.action)
+        assertEquals(PartitionScheme.GPT, write.scheme)
+    }
+
+    @Test
+    fun `at most 2 TiB prepare keeps MBR without auto-switch`() {
+        val id = UsbOperationStore.reserve(
+            UsbRequest(UsbAction.PREPARE, target, PartitionScheme.MBR)
+        )!!
+        UsbOperationStore.authorize(id)
+        UsbOperationStore.claim(id)
+        UsbOperationStore.awaitConfirmation(id, DriveInspector.MBR_MAX_ADDRESSABLE_BYTES)
+
+        assertFalse(UsbOperationStore.state.value.autoSwitchedToGpt)
+        assertEquals(PartitionScheme.MBR, UsbOperationStore.state.value.request?.scheme)
+        assertTrue(UsbOperationStore.confirm(id))
+        assertEquals(PartitionScheme.MBR, UsbOperationStore.state.value.request?.scheme)
+    }
+
+    @Test
+    fun `over 2 TiB prepare already using GPT does not report an auto-switch`() {
+        val id = UsbOperationStore.reserve(
+            UsbRequest(UsbAction.PREPARE, target, PartitionScheme.GPT)
+        )!!
+        UsbOperationStore.authorize(id)
+        UsbOperationStore.claim(id)
+        UsbOperationStore.awaitConfirmation(id, 3L * 1024 * 1024 * 1024 * 1024)
+
+        assertFalse(UsbOperationStore.state.value.autoSwitchedToGpt)
+        assertEquals(PartitionScheme.GPT, UsbOperationStore.state.value.request?.scheme)
+    }
+
+    @Test
+    fun `post-install actions appear only after a successful install or update`() {
+        val id = UsbOperationStore.reserve(
+            UsbRequest(UsbAction.PREPARE, target, PartitionScheme.MBR)
+        )!!
+        UsbOperationStore.authorize(id)
+        UsbOperationStore.claim(id)
+        UsbOperationStore.awaitConfirmation(id, 32L * 1024 * 1024 * 1024)
+        assertTrue(UsbOperationStore.confirm(id))
+        UsbOperationStore.claim(id)
+        UsbOperationStore.finish(id, StatusText(R.string.install_success_confirmed, listOf("1.1.19")))
+
+        assertFalse(UsbOperationStore.state.value.autoSwitchedToGpt)
+        assertTrue(UsbOperationStore.state.value.showPostInstallActions)
+        UsbOperationStore.detached(target.deviceName)
+        assertFalse(UsbOperationStore.state.value.showPostInstallActions)
+        assertFalse(UsbOperationStore.state.value.autoSwitchedToGpt)
+    }
+
+    @Test
+    fun `failed install and inspect never show post-install actions`() {
+        val failedInstall = UsbOperationStore.reserve(
+            UsbRequest(UsbAction.PREPARE, target, PartitionScheme.MBR)
+        )!!
+        UsbOperationStore.authorize(failedInstall)
+        UsbOperationStore.claim(failedInstall)
+        UsbOperationStore.awaitConfirmation(failedInstall, 32L * 1024 * 1024 * 1024)
+        assertTrue(UsbOperationStore.confirm(failedInstall))
+        UsbOperationStore.finish(
+            failedInstall,
+            StatusText(R.string.install_failed_with_reason, listOf("failed")),
+            failed = true,
+        )
+        assertFalse(UsbOperationStore.state.value.showPostInstallActions)
+
+        val inspect = UsbOperationStore.reserve(UsbRequest(UsbAction.INSPECT, target))!!
+        UsbOperationStore.authorize(inspect)
+        UsbOperationStore.claim(inspect)
+        UsbOperationStore.finish(inspect, StatusText(R.string.inspect_done))
+        assertFalse(UsbOperationStore.state.value.showPostInstallActions)
+    }
+
+    @Test
+    fun `failure detail unwraps unsupported sector size and cache sync exceptions with structured codes`() {
+        val direct = UsbOperationService.mapFailureDetail(
+            UnsupportedSectorSizeException(4096),
+            { "cache-message" },
+            { "sector-$it" },
+        )
+        assertEquals("[E_SECTOR_SIZE] sector-4096", direct)
+
+        val wrapped = IllegalStateException("outer", UnsupportedSectorSizeException(4096))
+        assertEquals(
+            "[E_SECTOR_SIZE] sector-4096",
+            UsbOperationService.mapFailureDetail(wrapped, { "cache-message" }, { "sector-$it" }),
+        )
+
+        val cacheWrapped = IllegalStateException("outer", CacheSyncUnsupportedException("rejected"))
+        assertEquals(
+            "[E_CACHE_SYNC] cache-message",
+            UsbOperationService.mapFailureDetail(cacheWrapped, { "cache-message" }, { "sector-$it" }),
+        )
+
+        assertEquals(
+            "[E_UNKNOWN] plain",
+            UsbOperationService.mapFailureDetail(IllegalStateException("plain"), { "cache-message" }, { "sector-$it" }),
+        )
+
+        assertEquals(
+            "[E_DISCONNECTED] USB detached\nReconnect the drive",
+            UsbOperationService.mapFailureDetail(
+                IllegalStateException("USB detached"),
+                { "cache-message" },
+                { "sector-$it" },
+                { "Reconnect the drive" },
+            ),
+        )
+    }
+
+    @Test
+    fun `last error code is recorded on failure and cleared by next reserve or success`() {
+        val failedId = UsbOperationStore.reserve(UsbRequest(UsbAction.INSPECT, target))!!
+        UsbOperationStore.authorize(failedId)
+        UsbOperationStore.claim(failedId)
+        UsbOperationStore.finish(
+            failedId,
+            StatusText(R.string.inspect_failed_with_reason, listOf("readback failed")),
+            failed = true,
+            errorCode = ErrorCode.E_VERIFICATION,
+        )
+        assertEquals(ErrorCode.E_VERIFICATION, UsbOperationStore.state.value.lastErrorCode)
+
+        val nextId = UsbOperationStore.reserve(UsbRequest(UsbAction.INSPECT, target))!!
+        assertEquals(nextId, UsbOperationStore.state.value.id)
+        assertNull(UsbOperationStore.state.value.lastErrorCode)
+
+        UsbOperationStore.authorize(nextId)
+        UsbOperationStore.claim(nextId)
+        UsbOperationStore.finish(nextId, StatusText(R.string.inspect_done))
+        assertNull(UsbOperationStore.state.value.lastErrorCode)
     }
 
     @Test
