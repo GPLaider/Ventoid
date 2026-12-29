@@ -1,11 +1,14 @@
 [versions]
-android-gradle-plugin = "8.9.1"
-android-junit5 = "1.10.0.0"
+android-gradle-plugin = "8.13.2"
 appcompat = "1.7.0"
+bouncycastle = "1.87"
 core-ktx = "1.15.0"
-junit = "5.11.3"
-kotlin = "2.1.0"
+junit = "5.14.5"
+kotlin-plugin = "2.4.21"
+kotlin-runtime = "2.1.0"
 kotlinx-coroutines = "1.7.3"
+netty = "4.1.142.Final"
+protobuf = "3.25.9"
 test-core = "1.6.1"
 test-runner = "1.6.2"
 xz = "1.13"
@@ -13,16 +16,38 @@ xz = "1.13"
 [plugins]
 android-application = { id = "com.android.application", version.ref = "android-gradle-plugin" }
 android-library = { id = "com.android.library", version.ref = "android-gradle-plugin" }
-android-junit5 = { id = "de.mannodermaus.android-junit5", version.ref = "android-junit5" }
-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
-kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin-plugin" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin-plugin" }
 
 [libraries]
 appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "core-ktx" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "kotlinx-coroutines" }
 junit-jupiter = { group = "org.junit.jupiter", name = "junit-jupiter", version.ref = "junit" }
-kotlin-stdlib-jdk8 = { group = "org.jetbrains.kotlin", name = "kotlin-stdlib-jdk8", version.ref = "kotlin" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+kotlin-stdlib-jdk8 = { group = "org.jetbrains.kotlin", name = "kotlin-stdlib-jdk8", version.ref = "kotlin-runtime" }
 test-core = { group = "androidx.test", name = "core", version.ref = "test-core" }
 test-runner = { group = "androidx.test", name = "runner", version.ref = "test-runner" }
 xz = { group = "org.tukaani", name = "xz", version.ref = "xz" }
+
+# Constraints for the Android Gradle plugin, lint and Unified Test Platform (UTP).
+tool-guava = "com.google.guava:guava:33.8.0-jre"
+tool-protobuf-java = { module = "com.google.protobuf:protobuf-java", version.ref = "protobuf" }
+tool-protobuf-util = { module = "com.google.protobuf:protobuf-java-util", version.ref = "protobuf" }
+tool-protobuf-kotlin = { module = "com.google.protobuf:protobuf-kotlin", version.ref = "protobuf" }
+tool-netty-http2 = { module = "io.netty:netty-codec-http2", version.ref = "netty" }
+tool-netty-proxy = { module = "io.netty:netty-handler-proxy", version.ref = "netty" }
+tool-netty-unix = { module = "io.netty:netty-transport-native-unix-common", version.ref = "netty" }
+tool-compress = "org.apache.commons:commons-compress:1.28.0"
+tool-httpclient = "org.apache.httpcomponents:httpclient:4.5.14"
+tool-jose4j = "org.bitbucket.b_c:jose4j:0.9.7"
+tool-bcpkix = { module = "org.bouncycastle:bcpkix-jdk18on", version.ref = "bouncycastle" }
+tool-bcprov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
+tool-jdom = "org.jdom:jdom2:2.0.6.1"
+
+[bundles]
+android-tooling = [
+    "tool-guava", "tool-protobuf-java", "tool-protobuf-util", "tool-protobuf-kotlin",
+    "tool-netty-http2", "tool-netty-proxy", "tool-netty-unix", "tool-compress",
+    "tool-httpclient", "tool-jose4j", "tool-bcpkix", "tool-bcprov", "tool-jdom",
+]

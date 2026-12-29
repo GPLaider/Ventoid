@@ -104,7 +104,7 @@ target; they establish UI/state retention rather than physical OTG behavior.
 | P2 | Optional full readback and ISO checksums | Verify the actual written regions and compare a streamed ISO SHA-256 against a supplied reference; handle cancellation and progress. |
 | P2 | Boot-region backup and recovery | Save the relevant boot regions before updating and restore only after matching the drive identity and partition layout. |
 | P2 | In-app ISO copying | Start with USB volumes exposed through Android's document provider; check space, handle interrupted copies, and verify completion. |
-| P2 | Android toolchain maintenance | Review target SDK and dependency updates in focused changes, retain dependency verification pins, and retest older Android/OTG devices. |
+| P2 | Android toolchain maintenance | Review SDK and runtime updates separately. Recheck the [tooling constraints](docs/DEVELOPMENT_BUILDS.md#build-tool-updates) when upgrading AGP and retest older Android/OTG devices. |
 | P3 | Ventoy configuration editor | Validate and preview `ventoy.json` for menu aliases, default selection, and timeout before saving. |
 
 Normal use must remain offline, root-free, ad-free, and free of analytics. Any
