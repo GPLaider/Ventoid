@@ -889,26 +889,29 @@ class MainActivity : AppCompatActivity() {
                     errorCodeLineFormatter = errorCodeLineFormatter,
                 )
             }
-            val text = TextView(this@MainActivity).apply {
-                this.text = content
-                setTextIsSelectable(true)
-                setPadding(32, 16, 32, 16)
-            }
-            AlertDialog.Builder(this@MainActivity)
+            // Keep export actions outside the scrollable report. The platform button bar
+            // can clip stacked actions when a long message fills a narrow dialog.
+            val preview = View.inflate(this@MainActivity, R.layout.dialog_diagnostics, null)
+            preview.findViewById<TextView>(R.id.diagnostic_content).text = content
+            val dialog = AlertDialog.Builder(this@MainActivity)
                 .setTitle(R.string.diagnostics_title)
-                .setView(ScrollView(this@MainActivity).apply { addView(text) })
-                .setMessage(R.string.diagnostics_review)
-                .setPositiveButton(R.string.diagnostics_share) { _, _ -> shareDiagnostics(content) }
-                .setNeutralButton(R.string.diagnostics_save) { _, _ ->
-                    pendingDiagnostic = content
-                    @Suppress("DEPRECATION")
-                    startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TITLE, "ventoid-diagnostics.txt")
-                    }, SAVE_DIAGNOSTIC)
-                }
-                .setNegativeButton(android.R.string.cancel, null).show()
+                .setView(preview)
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+            preview.findViewById<Button>(R.id.button_share_report).setOnClickListener {
+                dialog.dismiss()
+                shareDiagnostics(content)
+            }
+            preview.findViewById<Button>(R.id.button_save_report).setOnClickListener {
+                dialog.dismiss()
+                pendingDiagnostic = content
+                @Suppress("DEPRECATION")
+                startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TITLE, "ventoid-diagnostics.txt")
+                }, SAVE_DIAGNOSTIC)
+            }
         }
     }
 

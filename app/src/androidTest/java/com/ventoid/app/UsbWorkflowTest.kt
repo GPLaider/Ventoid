@@ -5,6 +5,7 @@ import android.app.LocaleManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Rect
 import android.os.Build
 import android.os.LocaleList
 import android.os.SystemClock
@@ -220,7 +221,7 @@ class UsbWorkflowTest {
                 activity.findViewById<Button>(R.id.button_diagnostics).performClick()
             }
             waitForText(diagnosticVersionLine)
-            val share = waitForText("Share report")
+            val share = waitForVisibleAction("Share report")
             assertTrue(share.performAction(AccessibilityNodeInfo.ACTION_CLICK))
             instrumentation.waitForIdleSync()
             val context = instrumentation.targetContext
@@ -255,7 +256,7 @@ class UsbWorkflowTest {
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 scenario.onActivity { activity -> activity.findViewById<Button>(R.id.button_diagnostics).performClick() }
-                val save = waitForText("Save report")
+                val save = waitForVisibleAction("Save report")
                 assertTrue(save.performAction(AccessibilityNodeInfo.ACTION_CLICK))
                 val deadline = System.currentTimeMillis() + 5000
                 while ((!destination.isFile || destination.length() == 0L) && System.currentTimeMillis() < deadline) {
@@ -576,6 +577,35 @@ class UsbWorkflowTest {
         } finally {
             LastPreparedStore.clear(context)
         }
+    }
+
+    @Test
+    fun longKoreanReportKeepsBothExportActionsOnScreen() {
+        if (Build.VERSION.SDK_INT < 33) return
+        instrumentation.targetContext.getSystemService(LocaleManager::class.java).applicationLocales =
+            LocaleList.forLanguageTags("ko")
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                VentoidFileLogger.log("diagnostic-preview-test\n".repeat(80))
+                assertTrue(activity.findViewById<Button>(R.id.button_diagnostics).performClick())
+            }
+            assertTrue(waitForText("저장하거나 공유하기 전에").isVisibleToUser)
+            waitForVisibleAction("보고서 저장")
+            waitForVisibleAction("보고서 공유")
+        }
+    }
+
+    private fun waitForVisibleAction(text: String): AccessibilityNodeInfo {
+        val action = waitForText(text)
+        val bounds = Rect().also(action::getBoundsInScreen)
+        val window = Rect()
+        instrumentation.uiAutomation.rootInActiveWindow?.getBoundsInScreen(window)
+        assertTrue(
+            "Action '$text' is outside the dialog. Button $bounds, window $window",
+            action.isVisibleToUser && action.isEnabled && action.isClickable &&
+                !bounds.isEmpty && window.contains(bounds.centerX(), bounds.centerY()),
+        )
+        return action
     }
 
     private fun waitForText(text: String): AccessibilityNodeInfo {
