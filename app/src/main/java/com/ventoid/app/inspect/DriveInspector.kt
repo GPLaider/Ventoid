@@ -110,7 +110,14 @@ class DriveInspector(
             style = PartitionStyle.MBR
             layout = readMbrVentoyLayout(sector0)
         }
-        if (layout == null) {
+        // Type 0xEF and size alone also match ordinary MBR EFI system partitions.
+        // GPT has its own partition name. On MBR, require the FAT label before
+        // offering a repair, even when the GRUB version cannot be read.
+        val efiVolume = layout?.let {
+            runCatching { Fat16Volume.open(BlockDeviceSectorSource(blockDevice, it.efiStartSector)) }
+                .getOrNull()?.takeIf { volume -> volume.volumeLabel.equals(EFI_NAME, ignoreCase = true) }
+        }
+        if (layout == null || (style == PartitionStyle.MBR && efiVolume == null)) {
             notes += DriveNote.NOT_VENTOY
             return DriveReport(
                 capacityBytes = capacityBytes,
@@ -126,11 +133,7 @@ class DriveInspector(
             )
         }
 
-        val grubCfg = runCatching {
-            Fat16Volume.open(BlockDeviceSectorSource(blockDevice, layout.efiStartSector))
-                ?.takeIf { it.volumeLabel.equals(EFI_NAME, ignoreCase = true) }
-                ?.readTextFile(GRUB_CFG_PATH)
-        }.getOrNull()
+        val grubCfg = runCatching { efiVolume?.readTextFile(GRUB_CFG_PATH) }.getOrNull()
         val ventoyVersion = grubCfg?.let(::extractVentoyVersion)
         if (ventoyVersion == null) notes += DriveNote.VERSION_UNREADABLE
 
@@ -258,6 +261,9 @@ class DriveInspector(
         val signature = GPT_SIGNATURE.toByteArray(StandardCharsets.US_ASCII)
         if (!header.copyOfRange(0, signature.size).contentEquals(signature)) return null
         val le = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+        val backupLba = le.getLong(32)
+        val firstUsable = le.getLong(40)
+        val lastUsable = le.getLong(48)
         val entriesLba = le.getLong(72)
         val entryCount = le.getInt(80)
         val entrySize = le.getInt(84)
@@ -271,7 +277,9 @@ class DriveInspector(
         if (entriesLba > blockDevice.blocks - sectors) return null
         val entries = source.readSectors(entriesLba, sectors)
         // Updating core.img starts at LBA 34. A larger or shifted table stays inspectable.
-        var conflict = entriesLba > VentoyConstants.CORE_IMG_OFFSET_SECTOR_GPT - sectors
+        var conflict = entriesLba > VentoyConstants.CORE_IMG_OFFSET_SECTOR_GPT - sectors ||
+            backupLba != blockDevice.blocks - 1 || firstUsable < entriesLba + sectors ||
+            firstUsable > lastUsable || lastUsable >= backupLba - sectors
         val otherPartitions = mutableListOf<LongRange>()
 
         var dataStart: Long? = null
@@ -291,6 +299,7 @@ class DriveInspector(
             if (typeZero) continue
             val firstLba = leLong(entries, offset + 32)
             val lastLba = leLong(entries, offset + 40)
+            if (firstLba < firstUsable || lastLba > lastUsable || firstLba > lastLba) conflict = true
             val name = utf16Name(entries, offset + 56, 72)
             if (name == EFI_NAME) {
                 if (efiStart != null) conflict = true

@@ -233,12 +233,68 @@ class VentoyUpdaterTest {
     }
 
     @Test
-    fun `the same sized EFI partition alone cannot authorize an update`() {
+    fun `a data partition and generic 32 MiB ESP do not identify an MBR Ventoy disk`() {
         val driver = installToMemoryDisk(useGpt = false, version = null)
         val efi = checkNotNull(DriveInspector(driver).inspect(targetImage).ventoyLayout).efiStartSector
-        driver.backingBuffer.fill(0, 446, 462)
+        // Keep a valid FAT16 volume, including GRUB, but remove the Ventoy label.
         val start = (efi * 512).toInt()
+        val rootLabel = indexOf(targetImage, "VTOYEFI    \u0008".toByteArray(Charsets.US_ASCII))
+        assertTrue(rootLabel > 0)
+        for (offset in listOf(43, rootLabel)) {
+            "SYSTEM     ".toByteArray(Charsets.US_ASCII).copyInto(driver.backingBuffer, start + offset)
+        }
+        assertNotVentoyAndUnchanged(driver)
+
+        // An unformatted 0xEF partition is insufficient with or without a data partition.
         driver.backingBuffer.fill(0, start, start + 512)
+        assertNotVentoyAndUnchanged(driver)
+        driver.backingBuffer.fill(0, 446, 462)
+        assertNotVentoyAndUnchanged(driver)
+    }
+
+    private fun assertNotVentoyAndUnchanged(driver: MemoryBlockDeviceDriver) {
+        val before = driver.backingBuffer.copyOf()
+        assertThrows<IOException> {
+            VentoyUpdater(driver).update(
+                TestBootAssets.read("boot/boot.img"), TestBootAssets.read("boot/core.img"), targetImage,
+            )
+        }
+        assertArrayEquals(before, driver.backingBuffer)
+        assertFalse(DriveInspector(driver).inspect(targetImage).ventoyDetected)
+    }
+
+    @Test
+    fun `a GPT backup declared inside VTOYEFI prevents updating the drive`() {
+        val driver = installToMemoryDisk(useGpt = true, version = null)
+        val efi = checkNotNull(DriveInspector(driver).inspect(targetImage).ventoyLayout).efiStartSector
+        val table = java.nio.ByteBuffer.wrap(driver.backingBuffer).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        table.putLong(512 + 32, efi + 48)
+        assertUnsafeAndUnchanged(driver)
+    }
+
+    @Test
+    fun `a GPT partition outside the declared usable range prevents an update`() {
+        val driver = installToMemoryDisk(useGpt = true, version = null)
+        val efi = checkNotNull(DriveInspector(driver).inspect(targetImage).ventoyLayout).efiStartSector
+        val table = java.nio.ByteBuffer.wrap(driver.backingBuffer).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        table.putLong(512 + 48, efi + VentoyConstants.VENTOY_SECTOR_NUM - 2)
+        assertUnsafeAndUnchanged(driver)
+    }
+
+    @Test
+    fun `a labelled MBR volume without a readable version requires a data partition for repair`() {
+        val driver = installToMemoryDisk(useGpt = false, version = null)
+        val version = "set VENTOY_VERSION=\"$targetVersion\"".toByteArray(Charsets.US_ASCII)
+        val offset = indexOf(driver.backingBuffer, version)
+        assertTrue(offset >= 0)
+        driver.backingBuffer.fill(0, offset, offset + version.size)
+        val report = DriveInspector(driver).inspect(targetImage)
+        assertTrue(report.ventoyDetected)
+        assertNull(report.ventoyVersion)
+        assertTrue(UpdateTarget.safeWriteRegions(report))
+        assertNull(UpdateTarget.from(report))
+
+        driver.backingBuffer.fill(0, 446, 462)
         assertUnsafeAndUnchanged(driver)
     }
 

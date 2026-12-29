@@ -40,8 +40,10 @@ exclusive, including during USB permission and erase confirmation.
 The update trial uses bundled files. It matches the device connection and
 rechecks the capacity, versions, layout and write boundaries after opening
 the drive. It refuses unknown versions and downgrades. It cannot prepare a
-new drive or start a file copy. All builds reject updates that could cross
-a partition boundary or overwrite another partition or the GPT.
+new drive or start a file copy. All builds check for the VTOYEFI FAT label on
+MBR drives and the VTOYEFI partition name on GPT drives. Updates stop if a
+write could cross a partition boundary, overwrite another partition or overlap
+the GPT. An inconsistent GPT backup location also prevents updates.
 
 ## Test inputs
 
