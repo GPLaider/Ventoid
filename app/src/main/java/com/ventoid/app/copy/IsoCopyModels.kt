@@ -6,6 +6,7 @@ data class IsoSource(
     val uri: String,
     val displayName: String,
     val sizeBytes: Long,
+    val bootWarning: IsoBootWarning? = null,
 )
 
 data class IsoDestination(

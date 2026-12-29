@@ -81,6 +81,18 @@ Ventoid writes to the selected USB drive. This can erase or overwrite existing d
 - Reconnect the drive after opening Ventoid and grant the USB permission prompt.
 - If the drive disconnects or repeatedly disappears, try a direct OTG adapter, a powered hub, or another USB port or drive.
 
+### Memtest86+ 9.20 (64-bit) shows “No bootable device” under Legacy BIOS
+
+Use **Linux ISO w/ GRUB (64 bits)** from [Memtest86+](https://memtest.org/).
+Extract `grub-memtest.iso`, copy it to the data partition and choose **Boot in
+normal mode** in Ventoy. Select the first entry in the ISO’s own GRUB menu.
+Choosing Ventoy’s GRUB2 mode on the standard ISO did not start Memtest in this test.
+
+The standard 9.20 x86-64 ISO ran under UEFI but failed under QEMU Legacy BIOS
+in normal mode on both MBR and GPT, including on official Ventoy 1.1.19.
+**Copy ISO** warns about that exact image and still allows the copy.
+See [boot checks and image identification](docs/MEMTEST_920_BIOS.md).
+
 ### Sharing a diagnostic report
 
 Open **Diagnostics**, review the device details and recent log, then choose

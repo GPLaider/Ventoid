@@ -154,6 +154,8 @@
     <string name="copy_tab_desc">Android 문서 선택기를 사용해 Ventoy 데이터 파티션으로 ISO나 다른 부팅 이미지를 복사합니다. 아무것도 다운로드하지 않으며 선택한 위치는 메모리에만 유지됩니다.</string>
     <string name="copy_pick_iso">ISO 파일 선택</string>
     <string name="copy_source_none">원본 파일을 선택하지 않았습니다.</string>
+    <string name="copy_source_checking">선택한 파일을 확인하는 중…</string>
+    <string name="copy_memtest_920_bios_warning">Memtest86+ 9.20(64비트) 기본판은 QEMU의 레거시 BIOS에서 Ventoy 1.1.19 일반 모드로 부팅되지 않았습니다. UEFI에서는 실행됐습니다. BIOS에서는 memtest.org의 Linux ISO w/ GRUB (64 bits) 압축을 풀고 grub-memtest.iso를 일반 모드로 부팅하세요.</string>
     <string name="copy_pick_destination">대상 폴더 선택</string>
     <string name="copy_destination_none">대상 폴더를 선택하지 않았습니다.</string>
     <string name="copy_verify_readback_label">읽기 검증으로 복사 확인</string>

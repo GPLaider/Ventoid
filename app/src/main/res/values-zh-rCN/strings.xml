@@ -154,6 +154,8 @@
     <string name="copy_tab_desc">使用 Android 文档选择器将 ISO 或其他可启动镜像复制到 Ventoy 数据分区。不会下载任何内容，所选位置仅保存在内存中。</string>
     <string name="copy_pick_iso">选择 ISO 文件</string>
     <string name="copy_source_none">未选择源文件。</string>
+    <string name="copy_source_checking">正在检查所选文件…</string>
+    <string name="copy_memtest_920_bios_warning">在 QEMU 传统 BIOS 下，Memtest86+ 9.20（64 位）标准版通过 Ventoy 1.1.19 普通模式启动失败，在 UEFI 下可启动。使用 BIOS 时，请从 memtest.org 下载 Linux ISO w/ GRUB (64 bits)，解压后以普通模式启动 grub-memtest.iso。</string>
     <string name="copy_pick_destination">选择目标文件夹</string>
     <string name="copy_destination_none">未选择目标文件夹。</string>
     <string name="copy_verify_readback_label">通过回读验证副本</string>

@@ -58,6 +58,7 @@ object SafDocumentAccess {
             uri = uri.toString(),
             displayName = name,
             sizeBytes = size.coerceAtLeast(0L),
+            bootWarning = IsoBootWarning.inspect(size) { resolver.openInputStream(uri) },
         )
     }
 
