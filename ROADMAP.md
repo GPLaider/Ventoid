@@ -1,6 +1,6 @@
 # Ventoid development roadmap
 
-Updated 2026-12-29. This roadmap covers development and release verification.
+Updated 2026-12-30. This roadmap covers development and release verification.
 See [CHANGELOG.md](CHANGELOG.md) for implemented changes and
 [RECOVERY-HANDOFF.md](RECOVERY-HANDOFF.md) for historical verification evidence.
 
@@ -9,10 +9,10 @@ See [CHANGELOG.md](CHANGELOG.md) for implemented changes and
 | Item | State |
 | --- | --- |
 | Latest published Ventoid release | [GitHub Releases](https://github.com/GPLaider/Ventoid/releases/latest) |
-| App version in this checkout | 1.1.2, versionCode 24, tag `v1.1.2` |
+| App version in this checkout | 1.1.3, versionCode 25, tag `v1.1.3` |
 | Bundled Ventoy | 1.1.19 |
 | Latest upstream release checked | [Ventoy 1.1.19](https://github.com/ventoy/Ventoy/releases/tag/v1.1.19), published 2026-12-04 |
-| Next app release target | Physical OTG validation matrix completion and post-1.1.0 fixes on the libusboid engine |
+| Next app release target | Physical OTG validation, Windows ISO boot and WinPE boot checks |
 
 Released features include drive inspection, non-destructive
 updates, ISO listing and free-space analysis, large-drive support, sampled
@@ -26,8 +26,15 @@ Physical firmware and OTG checks remain open. A slow document provider can
 delay selection while the app identifies a matching-size file. A follow-up
 could let users cancel that check while preserving the warning before copying.
 
-## Development verification
+## 1.1.3 verification
 
+- [x] Check fresh installs, updates and repairs on MBR and GPT disk images.
+  Verify that conflicts with the boot areas stop updates before writing
+  and that partitions in reserved space outside those areas are preserved.
+- [x] Check the rebuilt Ventoy 1.1.19 payload and signed EFI files. Boot the
+  menu under QEMU with SeaBIOS and OVMF. The Memtest86+ 9.20 GRUB edition
+  reached its test screen on both. The standard x86-64 edition still failed
+  in normal mode under SeaBIOS.
 - [ ] Check the remount and file-manager actions on physical Android OTG
   hardware after both an installation and a data-preserving update.
 - [ ] Exercise the standard Windows ISO path and WinPE on physical systems

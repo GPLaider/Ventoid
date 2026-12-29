@@ -32,8 +32,8 @@ android {
         applicationId = "com.ventoid.app"
         minSdk = 21
         targetSdk = 35
-        versionCode = 24
-        versionName = "1.1.2"
+        versionCode = 25
+        versionName = "1.1.3"
         buildConfigField("boolean", "LOCAL_PACKAGE_ONLY", localPackageOnly.toString())
         buildConfigField("boolean", "UPDATE_ONLY", updateOnly.toString())
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

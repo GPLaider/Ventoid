@@ -4,7 +4,7 @@ Tagged releases and the entries below distinguish published behavior from change
 available only in a source checkout. GitHub and F-Droid builds use separate
 signing identities.
 
-## Unreleased
+## 1.1.3
 
 - Confirm GPT on drives beyond the MBR capacity limit without changing the
   saved preference. Reject unconfirmed installs and unsupported sector sizes.
@@ -20,8 +20,8 @@ signing identities.
   Check update ranges against other partitions, GPT entries and the declared
   backup location. Preserve partitions in reserved space outside the boot images.
 - Add [separate debug apps](docs/DEVELOPMENT_BUILDS.md) for verified local
-  package imports and confirmed updates. The standard app continues to
-  bundle Ventoy and excludes the archive importer and XZ library.
+  package imports and confirmed updates (#64). The standard app bundles
+  Ventoy and excludes the archive importer and XZ library.
 
 ## 1.1.2
 
