@@ -151,7 +151,9 @@ delete_image_path() {
 
 mkdir -p "$(dirname "$OUT_IMG")" "$(dirname "$OUT_SHA256")"
 STAGE_DIR="$(mktemp -d "$(dirname "$OUT_IMG")/.ventoy-disk-stage.XXXXXX")"
-STAGE_IMG="$STAGE_DIR/$(basename "$OUT_IMG")"
+# Caller-selected output names must never collide with each other or the GRUB scratch file here.
+STAGE_IMG="$STAGE_DIR/ventoy.disk.img"
+STAGE_SHA="$STAGE_DIR/ventoy.disk.img.sha256"
 cp -f "$SRC_IMG" "$STAGE_IMG"
 
 # Strip non-Secure-Boot prebuilt blobs and files without a verified
@@ -191,7 +193,6 @@ if ! [[ "$STAGE_HASH" =~ ^[0-9a-f]{64}$ ]]; then
     echo "failed to compute SHA-256 for staged image" >&2
     exit 1
 fi
-STAGE_SHA="$STAGE_DIR/$(basename "$OUT_SHA256").staged"
 printf '%s  %s\n' "$STAGE_HASH" "$(basename "$OUT_IMG")" >"$STAGE_SHA"
 
 # Publish only after every check has succeeded.
