@@ -33,8 +33,9 @@ Upcoming work and remaining release checks are tracked in the
 ## What's new in 1.1.3
 
 [Ventoid 1.1.3](release-notes-v1.1.3.md) checks that the EFI partition on
-an MBR drive has the `VTOYEFI` label. Before an update, it checks for
-overlapping partitions and inconsistent GPT entries or backup locations.
+an MBR drive has the `VTOYEFI` label. Before an update, Ventoid checks
+whether other partitions overlap the boot areas it will write. On GPT
+drives, it also checks partition bounds and the declared backup location.
 If a check fails, back up the drive and inspect its layout before proceeding.
 Updating the app leaves existing drives untouched.
 

@@ -5,7 +5,7 @@ Ventoid now checks more of the drive layout before writing and helps you find th
 ## What changed
 
 - On drives larger than 2 TiB, the erase dialog asks you to confirm GPT for that installation. Your saved layout stays the same.
-- MBR detection now requires the `VTOYEFI` volume label. Updates check for overlaps and inconsistent GPT entries or backup locations before writing. If a drive fails inspection, back up the data and check the partition layout before trying again.
+- MBR detection now requires the `VTOYEFI` volume label. Before writing, Ventoid checks whether another partition overlaps the boot areas it will update. On GPT drives, it also checks partition bounds and the declared backup location. If a drive fails inspection, back up the data and check the partition layout before trying again.
 - After verification, use **Open Files** or follow the steps to reconnect the drive. The app keeps a local summary of the last successful preparation. Offline guides cover first boot and key enrollment. You can save or share a long diagnostic report without scrolling to the end.
 - The bundled Ventoy image removes the optional WinPE WIMBOOT fallback and its two helper files. The standard Windows ISO path remains. To apply the revised image to a compatible drive, back it up, inspect it and use **Update**. For an existing 1.1.19 installation, the button reads **Repair Ventoy**.
 

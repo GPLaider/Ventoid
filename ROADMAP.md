@@ -29,8 +29,8 @@ could let users cancel that check while preserving the warning before copying.
 ## 1.1.3 verification
 
 - [x] Check fresh installs, updates and repairs on MBR and GPT disk images.
-  Verify that unsafe layouts fail before writing and that updates preserve
-  partitions in reserved space outside the boot images.
+  Verify that conflicts with the boot areas stop updates before writing
+  and that partitions in reserved space outside those areas are preserved.
 - [x] Check the rebuilt Ventoy 1.1.19 payload and signed EFI files. Boot the
   menu under QEMU with SeaBIOS and OVMF. The Memtest86+ 9.20 GRUB edition
   reached its test screen on both. The standard x86-64 edition still failed
