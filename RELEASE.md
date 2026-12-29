@@ -23,7 +23,12 @@ Use the GitHub APK only when you specifically need a direct APK. For normal inst
    update images after changing disk-writing behavior or assets.
 3. Choose a new app version and a strictly increasing versionCode in
    `app/build.gradle.kts`, and add the corresponding Fastlane changelog.
-4. Commit the release sources, then run
+4. Compare the local F-Droid build history with the
+   [upstream metadata](https://gitlab.com/fdroid/fdroiddata/-/blob/master/metadata/com.ventoid.app.yml)
+   before committing the release sources. If F-Droid has removed a build,
+   review the upstream change and sync the mirror first. The tag workflow
+   expects the upstream build list plus exactly one new entry.
+   Commit the release sources, then run
    `scripts/Test-FdroidPreflight.ps1 -UpdateMetadata -Commit <release-source-sha>`
    to append the new F-Droid build entry. Commit that metadata separately; retain
    all published entries and their original source commits.
