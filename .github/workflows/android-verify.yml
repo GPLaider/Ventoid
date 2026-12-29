@@ -40,6 +40,8 @@ jobs:
 
       - name: Validate automation scripts
         shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: ./scripts/Test-AutomationScripts.ps1
 
       - name: Verify Android build and lint

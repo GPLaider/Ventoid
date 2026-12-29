@@ -7,7 +7,7 @@
 
 ![Ventoid logo](docs/assets/ventoid-logo.png)
 
-Ventoid turns an Android phone into a practical Ventoy-style USB preparation tool. Plug in a USB drive over OTG, choose a layout, and prepare bootable USB media without needing a working PC. The bundled payload is the checksum-verified Ventoy 1.1.19 release.
+Ventoid turns an Android phone into a practical Ventoy-style USB preparation tool. Plug in a USB drive over OTG, choose a layout, and prepare bootable USB media without needing a working PC. The bundled payload is derived from the checksum-verified Ventoy 1.1.19 release.
 
 It is built for offline Android OTG workflows, released on F-Droid, licensed as `GPL-3.0-only`, and includes no ads, no analytics, and no network dependency for normal use.
 
@@ -28,7 +28,24 @@ Upcoming work and remaining release checks are tracked in the
 - Linux installation USBs
 - Recovery USB preparation
 - Situations where a phone is the only working device
-- Users who want a GPL-compliant, offline, ad-free USB preparation tool
+- Users who want a GPL-licensed, offline, ad-free USB preparation tool
+
+## Changes in this checkout
+
+The preparation screen selects GPT for the current installation when the
+capacity exceeds the MBR limit. The erase dialog shows the actual layout.
+Cancelling leaves the saved drive defaults unchanged. A verified installation
+or update offers remount guidance and a shortcut to the system file manager.
+The last successful preparation summary contains only the Ventoy version,
+layout, operation and time. The offline help covers first boot and MOK
+enrollment. Review the diagnostic report before sharing it.
+
+The image packaging scripts now remove the optional WinPE WIMBOOT fallback
+and its two helper files, clear free FAT16 clusters and verify all four signed
+x86-64 EFI files. The standard Windows ISO path remains in GRUB. Physical
+Windows, WinPE, Secure Boot and Android OTG checks are still pending.
+See [asset provenance](ASSET_PROVENANCE.md) and the
+[offline notices](app/src/main/assets/licenses/SOURCES.txt).
 
 ## Quick Start
 
@@ -249,7 +266,7 @@ Ventoid is designed to work offline. It does not include ads, analytics, trackin
 
 ## Relationship to Ventoy
 
-Ventoid focuses on Android OTG workflows for preparing Ventoy-style USB media from a phone. Ventoy itself remains the original bootable USB project. This project is independent and aims to provide a clean, GPL-compliant Android implementation for mobile USB preparation.
+Ventoid focuses on Android OTG workflows for preparing Ventoy-style USB media from a phone. Ventoy itself remains the original bootable USB project. This project is independent and aims to provide a clean, GPL-licensed Android implementation for mobile USB preparation.
 
 ## Project Info
 

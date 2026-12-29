@@ -12,21 +12,17 @@ class MemoryBlockDeviceDriver(
     override val blockSize: Int,
 ) : BlockDeviceDriver {
 
-    lateinit var backingBuffer: ByteArray
-    override val blocks: Long
-        get() = (backingBuffer.size / blockSize).toLong()
-
     init {
-        init()
-    }
-
-    @Throws(IOException::class)
-    private fun init() {
+        require(blockSize > 0) { "Block size must be positive" }
+        require(sizeBytes >= 0) { "Size must be non-negative" }
         require(sizeBytes % blockSize == 0L) {
             "Size must be multiple of block size"
         }
-        backingBuffer = ByteArray(sizeBytes.toInt())
+        require(sizeBytes <= Int.MAX_VALUE) { "Size must fit in an Int" }
     }
+
+    val backingBuffer: ByteArray by lazy { ByteArray(sizeBytes.toInt()) }
+    override val blocks: Long = sizeBytes / blockSize
 
     @Throws(IOException::class)
     override fun read(deviceOffset: Long, buffer: ByteBuffer) {

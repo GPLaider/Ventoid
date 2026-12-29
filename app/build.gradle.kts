@@ -16,6 +16,7 @@ val qemuImagePath = providers.gradleProperty("ventoidQemuImage")
 val qemuImageGptPath = providers.gradleProperty("ventoidQemuImageGpt")
 val qemuImageUpdatedPath = providers.gradleProperty("ventoidQemuImageUpdated")
 val qemuImageUpdatedGptPath = providers.gradleProperty("ventoidQemuImageUpdatedGpt")
+val isoQaImagePath = providers.gradleProperty("ventoidIsoQaImage")
 val qemuPreviousAssetsPath = providers.gradleProperty("ventoidPreviousAssets")
 
 android {
@@ -68,9 +69,15 @@ android {
     buildFeatures {
         buildConfig = true
     }
+    dependenciesInfo {
+        // Keep dependency metadata in Play bundles only.
+        includeInApk = false
+    }
     testOptions {
         unitTests.all {
             it.useJUnitPlatform()
+            // Install tests keep a disk and EFI image alive together.
+            it.maxHeapSize = "1g"
             if (qemuImagePath.isPresent) {
                 it.systemProperty("ventoid.qemu.image", qemuImagePath.get())
             }
@@ -82,6 +89,9 @@ android {
             }
             if (qemuImageUpdatedGptPath.isPresent) {
                 it.systemProperty("ventoid.qemu.image.updated.gpt", qemuImageUpdatedGptPath.get())
+            }
+            if (isoQaImagePath.isPresent) {
+                it.systemProperty("ventoid.iso.qa.image", isoQaImagePath.get())
             }
             if (qemuPreviousAssetsPath.isPresent) {
                 it.systemProperty("ventoid.qemu.previous.assets", qemuPreviousAssetsPath.get())

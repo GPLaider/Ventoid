@@ -4,6 +4,18 @@ Tagged releases and the entries below distinguish published behavior from change
 available only in a source checkout. GitHub and F-Droid builds use separate
 signing identities.
 
+## Unreleased
+
+- Confirm GPT on drives beyond the MBR capacity limit without changing the
+  saved preference. Reject unconfirmed installs and unsupported sector sizes.
+- Show remount and file-manager actions after verified writes. Add a local
+  preparation summary, error codes, offline startup guides and diagnostic
+  context. Preserve the existing ISO copy grants and redaction.
+- Rebuild the Ventoy 1.1.19 image without the optional WinPE WIMBOOT fallback
+  and its two helpers. Clear free FAT16 clusters and check the signed EFI chain.
+- Include offline component notices and keep dependency metadata in app
+  bundles only. Add sparse disk and packaging regression tests.
+
 ## 1.1.2
 
 - Warn in Copy ISO when the selected file matches the standard Memtest86+

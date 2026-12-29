@@ -134,8 +134,8 @@ MaintainerNotes: |-
   to extract and hash-verify the four firmware-trusted EFI files, then replaces
   it with a new FAT16 VTOYEFI image built from pinned source while stripping
   imdisk/memdisk/7z. Rebuilding those EFI files would invalidate their
-  signatures. Hashes, SBAT, corresponding source, licenses and provenance are
-  documented in ASSET_PROVENANCE.md.
+  signatures. See ASSET_PROVENANCE.md at each build commit for the complete
+  exclusions, FAT16 cleanup, hashes, SBAT, source and license notices.
 "@
 }
 
